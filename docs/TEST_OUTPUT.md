@@ -8,8 +8,8 @@ validation uses files captured from the live portals.
 | Check | Command (from `backend/`) | Result |
 |---|---|---|
 | Python compilation | `python -m compileall -q app scripts tests` | exit 0, no errors |
-| Full suite on PostgreSQL 16 + PostGIS 3.4 | `TEST_DATABASE_URL=postgresql+psycopg2://infra:infra@localhost:5432/infrasignal_test pytest -q` | **316 passed**, 0 failed, 0 skipped, 90 s |
-| Full suite on SQLite | `pytest -q` | **315 passed**, 0 failed, 0 skipped, 75 s (one test is PostGIS-only) |
+| Full suite on PostgreSQL 16 + PostGIS 3.4 | `TEST_DATABASE_URL=postgresql+psycopg2://infra:infra@localhost:5432/infrasignal_test pytest -q` | **359 passed** (round 6), 0 failed, 0 skipped, 148 s |
+| Full suite on SQLite | `pytest -q` | **358 passed** (round 6), 0 failed, 0 skipped, 119 s (one test is PostGIS-only) |
 | Order independence | `pytest -q $(ls tests/test_*.py \| sort -r)` (files in reverse order) | **315 passed** (one older order dependence between `test_provisional` and `test_matching` found and fixed) |
 | Browser end-to-end (Playwright, Chromium) | `node scripts/e2e_screenshots.js` against a sample-seeded server | **25 / 25 steps passed** |
 | Browser walk-through on the real-data database | screenshots `30_real_*` to `37_real_*` | no page errors |

@@ -12,6 +12,8 @@ for p, role in (("ADMIN", "admin"), ("OFFICER", "officer"), ("AUTHORITY", "autho
     os.environ[f"{p}_PASSWORD"] = f"{role.title()}-test-pass-1"
 os.environ["REPORT_RATE_PER_HOUR"] = "1000"
 os.environ["WEB_CRAWL_ON_SCHEDULE"] = "0"  # tests never crawl the real websites
+os.environ["ONLINE_GEOCODING"] = "0"        # tests never call Nominatim
+os.environ["ROUTING_ENGINE"] = "graph"      # tests never call an OSRM server (OSRM is tested with a mocked transport)
 import pytest
 from fastapi.testclient import TestClient
 

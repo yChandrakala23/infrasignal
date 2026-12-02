@@ -8,7 +8,7 @@ const dt = v => v ? new Date(v.endsWith && !/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v +
 const dtt = v => v ? new Date(v.endsWith && !/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v + "Z" : v).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
 const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
 const label = s => String(s || "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
-const CAT = { pothole: "Pothole", damaged_road: "Damaged road surface", cracks: "Cracks", waterlogging: "Waterlogging / drainage", incomplete_work: "Incomplete or abandoned work", recurring: "Repeatedly repaired, failing again", footpath: "Damaged footpath", service_lane: "Service lane issue", other: "Other" };
+const CAT = { pothole: "Pothole", damaged_road: "Damaged road surface", cracks: "Cracks", waterlogging: "Waterlogging / drainage", road_blockage: "Road blockage (fallen tree, debris, breakdown)", construction_roadwork: "Construction / roadwork", incomplete_work: "Incomplete or abandoned work", recurring: "Repeatedly repaired, failing again", footpath: "Damaged footpath", service_lane: "Service lane issue", other: "Other" };
 const STATUS = { received: "Received", under_review: "Under review", forwarded: "Forwarded to department", work_started: "Work started", repair_reported: "Repair reported", closed: "Closed", rejected: "Rejected" };
 
 const Auth = {

@@ -26,6 +26,20 @@ paid, payment date and RTGS reference, source URL, collection time; for tenders:
 department, category. **Not published by these sources** and therefore left empty: sanctioned amount, work-order date, job number as a
 separate field, division.
 
+## Round 6: two AI features (added to this repository)
+
+Details, numbers and limits are in `docs/AI_FEATURES.md`. In short:
+
+* **NLP complaint classification**: TF-IDF + logistic regression, five categories plus "other", abstains below a confidence threshold, refuses
+  non-Latin scripts, never overwrites a person's choice; staff correction endpoint with audit log; citizen form suggestion; evaluation on the
+  Evaluation page. Held-out test accuracy 92.6 % (88-96 % interval) on **developer-written** complaints, against 80 % for keyword rules. This is not a field accuracy.
+* **Smart Route Planner** (`/route`): OSRM engine plus offline road-graph fallback, place search (local roads/wards, then Nominatim), issue matching within 35 m,
+  severity and assumed-delay model, alternative selection, public API with rate limits, map page. Tested on a synthetic grid city and mocked HTTP.
+* **Not verified**: a live OSRM server, live Nominatim, routing on real OpenStreetMap roads (the build environment cannot reach them), real
+  citizen text, Kannada/Hindi complaints. Delay-per-issue values are assumptions, and there is no traffic data.
+* Database migration `0006` (five report columns). New report categories `road_blockage` and `construction_roadwork`. New tests: `test_z5_complaint_nlp.py`
+  (18) and `test_z6_route_planner.py` (24).
+
 ## Completed (implemented and tested)
 
 * **Collectors**: OpenCity via CKAN API (falls back to the web page), new-dataset discovery report, GBA site crawler (HTML, JS bundle,
@@ -46,7 +60,7 @@ separate field, division.
 * **Government monitoring** (`/gov`, officer/admin) and **Authority dashboard** (`/authority`, complaint handling): dashboard,
   works search, contractors, tenders, bills and payments, source records, document upload and extraction review, collected data,
   live web collection, match review, clusters, alerts (acknowledge / dismiss / resolve), complaint status, **audit log (admin)**.
-* **Tests**: 316 automated tests pass on PostGIS and 315 on SQLite (0 skipped); browser end-to-end 25/25 steps; real-data runs above. See `docs/TEST_OUTPUT.md`.
+* **Tests**: 359 automated tests pass on PostGIS and 358 on SQLite (0 skipped; round 6 added 42); browser end-to-end 25/25 steps; real-data runs above. See `docs/TEST_OUTPUT.md`.
 
 ## Fixed in this round (found by real data)
 

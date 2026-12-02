@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, spatial, scope
 from ..deps import BBOX, CATEGORIES, UPLOAD
+from .. import complaint_nlp as nlp
+from ..ratelimit import classify_limiter
 from ..pipeline import locate_report, recluster, road_gov_status
 from ..photohash import dhash
 from ..security import hash_secret
@@ -25,13 +27,30 @@ def categories():
     return [{"key": k, "label": v} for k, v in CATEGORIES.items()]
 
 
+@router.post("/api/public/classify")
+def classify_complaint(request: Request, text: str = Form(..., max_length=1000)):
+    """Suggest a category for a complaint written in free text. Nothing is stored. The answer says how sure the model is and
+    returns no category when it is not sure enough, so the form can ask the citizen to choose."""
+    classify_limiter.check(request, "classify")
+    r = nlp.classify(text)
+    r["categories"] = {k: CATEGORIES.get(k, k) for k in nlp.LABELS}
+    return r
+
+
+@router.get("/api/public/classifier")
+def classifier_info():
+    """What the classifier is, what it was trained on and what it cannot do."""
+    from ..complaint_eval import CAVEAT, LIMITS
+    return {**nlp.model_info(), "caveat": CAVEAT, "limitations": LIMITS}
+
+
 @router.post("/api/reports")
 async def submit_report(request: Request, category: str = Form(...), description: str = Form(""),
                         lat: float = Form(...), lon: float = Form(...), accuracy_m: float = Form(None),
                         road_name: str = Form(""), contact: str = Form(""),
                         photo: UploadFile | None = File(None), photos: list[UploadFile] = File(default=[]),
                         db: Session = Depends(get_db)):
-    if category not in CATEGORIES:
+    if category != "auto" and category not in CATEGORIES:
         raise HTTPException(422, "Unknown category")
     if not (BBOX[0] <= lat <= BBOX[1] and BBOX[2] <= lon <= BBOX[3]):
         raise HTTPException(422, "Location is outside Bengaluru")
@@ -41,6 +60,16 @@ async def submit_report(request: Request, category: str = Form(...), description
         raise HTTPException(422, "Road name or contact too long")
     if category == "other" and len(description.strip()) < 5:
         raise HTTPException(422, "Please describe the problem when the category is 'Other'")
+    if category == "auto" and len(description.strip()) < 5:
+        raise HTTPException(422, "Describe the problem in a few words so it can be sorted, or choose a category yourself")
+    # NLP: always record what the model thinks; only use it when the citizen asked for automatic sorting
+    ai = nlp.classify(description) if description.strip() else None
+    source = "citizen"
+    if category == "auto":
+        if ai and ai["status"] == "confident":
+            category, source = ai["category"], "ai_auto"
+        else:
+            category, source = "other", "needs_review"
     client = hash_secret(request.client.host if request.client else "unknown")
     hour_ago = datetime.utcnow() - timedelta(hours=1)
     recent = db.query(m.Report).filter(m.Report.client_hash == client, m.Report.created_at > hour_ago).all()
@@ -70,7 +99,10 @@ async def submit_report(request: Request, category: str = Form(...), description
     r = m.Report(public_ref=ref, token_hash=hash_secret(token), category=category, description=description.strip(), lat=lat, lon=lon,
                  accuracy_m=accuracy_m, road_name=road_name.strip() or None, contact=contact.strip() or None,
                  photo_path=saved[0][0] if saved else None, photo_hash=saved[0][1] if saved else None,
-                 client_hash=client, is_duplicate=dup)
+                 client_hash=client, is_duplicate=dup, category_source=source,
+                 ai_category=(ai.get("category") or ai.get("suggested")) if ai else None,
+                 ai_confidence=ai.get("confidence") if ai else None, ai_status=ai["status"] if ai else None,
+                 ai_model=ai["model"] if ai else None)
     db.add(r); db.flush()
     for path, h in saved:
         db.add(m.ReportPhoto(report_id=r.id, path=path, phash=h))
@@ -84,6 +116,8 @@ async def submit_report(request: Request, category: str = Form(...), description
             "location": {"ward": r.ward_label, "road": (road.name or "Unnamed road") if road else None,
                          "road_distance_m": r.road_distance_m, "road_matched": bool(road)},
             "grouped_with_similar": bool(r.cluster_id),
+            "category": r.category, "category_label": CATEGORIES.get(r.category, r.category), "category_source": source,
+            "ai": {"status": ai["status"], "category": ai.get("category"), "confidence": ai.get("confidence"), "reason": ai.get("reason")} if ai else None,
             "message": "Keep the reference and tracking code. The code is shown only once."}
 
 

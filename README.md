@@ -185,6 +185,18 @@ Public sources (OpenCity CKAN API, bbmp.gov.in, IFMS, manual CSV/PDF)
 
 More: `docs/BBMP_COLLECTION.md`, `docs/LIVE_CRAWLING.md`, `docs/DATA_SOURCES.md`, `docs/TESTING.md`, `docs/TEST_OUTPUT.md`, `docs/EVALUATION_RESULTS.md`.
 
+## 5b. AI features (round 6)
+
+* **Complaint classifier.** The report form suggests a category from the citizen's own words (pothole, road blockage, waterlogging,
+  construction/roadwork, damaged road, or other). It declines when unsure, staff can correct it, and its accuracy is shown on the
+  government *Evaluation* page. The test complaints were written by the developers, so the accuracy figure is a sanity check, not a field result.
+* **Smart Route Planner** at `/route`: fastest route, reported issues along it with type and severity, an alternative that avoids them, both travel
+  times and the time saved or added. Uses an OSRM server (set `OSRM_URL`) and falls back to an offline graph of the roads stored in the database.
+  There is no live traffic, and the delay per issue is an assumption.
+
+Read `docs/AI_FEATURES.md` for what was measured, what was not tested (live OSRM / Nominatim) and the settings. Database migration `0006` is
+applied automatically on start.
+
 ## 6. Reading the data correctly
 
 * A payment record is never read as proof that work was completed.

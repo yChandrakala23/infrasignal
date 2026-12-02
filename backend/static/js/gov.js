@@ -588,6 +588,28 @@ ME.views.contractors = async el => {
 };
 
 /* ---------- evaluation ---------- */
+function nlpSection(n) {
+  if (!n) return "";
+  const t = n.test, lv = n.live_behaviour, nm = n.leakage, f = n.field.real, fd = n.field.demo, L = t.labels;
+  const lab = k => esc((CAT[k] || k).replace(/ \(.*\)$/, ""));
+  const ci = t.accuracy_ci95;
+  return `<h2 style="margin-top:18px">Complaint text classifier (${n.data.train} training, ${n.data.test} test examples)</h2>
+   <div class="notice">${esc(n.caveat)}</div>
+   <div class="grid g4" style="margin-top:10px"><div class="stat"><b>${pct(t.accuracy)}</b><span>Accuracy on the held-out test set<br>95% interval ${pct(ci[0])} to ${pct(ci[1])}</span></div>
+    <div class="stat"><b>${pct(t.macro_f1)}</b><span>Macro F1 (all six classes)</span></div>
+    <div class="stat warn"><b>${pct(lv.coverage)}</b><span>Complaints the live system accepts without a person (threshold ${pct(lv.threshold)}); accuracy on those: ${pct(lv.accuracy_on_accepted)}</span></div>
+    <div class="stat"><b>${pct(n.baselines.keyword_rules.accuracy)}</b><span>Hand-written keyword rules (baseline). Always answering the commonest class: ${pct(n.baselines.majority_class.accuracy)}</span></div></div>
+   <p class="small muted" style="margin-top:6px">${lv.sent_to_a_person} of ${lv.total} test complaints were too uncertain and would be sent to a person. Counting those as wrong, end-to-end automatic accuracy is ${pct(lv.accuracy_all_if_uncertain_counted_wrong)}. Training/test overlap check: ${nm.exact_duplicates} exact copies, ${nm.near_duplicates_cosine_0_8} near copies, closest pair similarity ${nm.max_similarity}.</p>
+   <div class="grid g2"><div><h3>Per category</h3>${table([{ h: "Category", f: r => lab(r.k) }, { h: "Precision", cls: "right", f: r => pct(r.precision) }, { h: "Recall", cls: "right", f: r => pct(r.recall) }, { h: "F1", cls: "right", f: r => pct(r.f1) }, { h: "Test n", cls: "right", f: r => r.support }], L.map(k => ({ k, ...t.per_class[k] })))}</div>
+   <div><h3>Confusion matrix (rows: true, columns: predicted)</h3><div class="tablewrap"><table><thead><tr><th></th>${L.map(k => `<th class="right small">${lab(k)}</th>`).join("")}</tr></thead><tbody>${t.confusion_matrix.map((row, i) => `<tr><td class="small">${lab(L[i])}</td>${row.map((v, j) => `<td class="right num" style="${v && i !== j ? "background:#fde0dc;color:#7a1710;font-weight:700" : (i === j ? "font-weight:700" : "color:#8a949b")}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div></div>
+   <h3 style="margin-top:12px">Harder wording (test examples with a tag)</h3>${table([{ h: "Kind", f: r => esc(r.k) }, { h: "Examples", cls: "right", f: r => r.n }, { h: "Accuracy", cls: "right", f: r => pct(r.accuracy) }], Object.entries(n.by_tag).map(([k, v]) => ({ k, ...v })))}
+   <p class="small muted">Tags: typo, informal, short, multi_issue (two problems in one complaint), boundary (looks road-related but belongs to Other), romanised (Kannada words in Latin letters; only ${n.by_tag.romanised ? n.by_tag.romanised.n : 0} examples, too few to conclude anything).</p>
+   <details><summary>Test complaints it got wrong (${n.misclassified.length})</summary>${table([{ h: "Complaint", cls: "desc", f: r => esc(r.text) }, { h: "True", f: r => lab(r.truth) }, { h: "Predicted", f: r => lab(r.predicted) }, { h: "Confidence", cls: "right", f: r => pct(r.confidence) }], n.misclassified)}</details>
+   <h3 style="margin-top:12px">In this system so far</h3>
+   <p class="small">Real citizen reports with text: ${f.reports_with_text}; sent to a person: ${f.sent_to_a_person}; where the model was confident and the citizen had chosen a category: ${f.citizen_choice_vs_model.agree} of ${f.citizen_choice_vs_model.n} agree; where staff set the category: ${f.staff_choice_vs_model.agree} of ${f.staff_choice_vs_model.n} agree with the model. Demo reports (not real): ${fd.reports_with_text}. ${esc(n.field.note)}</p>
+   <h3 style="margin-top:12px">What it cannot do</h3><ul>${n.limitations.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`;
+}
+
 ME.views.evaluation = async el => {
   el.innerHTML = '<h1>Evaluation</h1><p class="loading">Running the real pipeline on the labelled examples… this takes several seconds.</p>';
   const e = await api("/api/gov/evaluation");
@@ -608,6 +630,7 @@ ME.views.evaluation = async el => {
    <div class="grid g4"><div class="stat"><b>${cl.ari.toFixed(2)}</b><span>Adjusted Rand index (clean data)</span></div><div class="stat"><b>${pct(cl.pairwise.precision)}</b><span>Pairwise precision</span></div><div class="stat"><b>${pct(cl.pairwise.recall)}</b><span>Pairwise recall</span></div><div class="stat"><b>${pct(cl.pairwise.f1)}</b><span>Pairwise F1</span></div></div>
    <h3 style="margin-top:12px">What each signal adds</h3>${clt(cl.ablation)}<h3 style="margin-top:12px">Distance threshold</h3>${clt(cl.sweep)}
    <h3 style="margin-top:12px">Stress test: noisier GPS</h3>${clt(cl.gps_noise)}<p class="small muted">The default radius is ${40} m. With 20 m or more of GPS error, groups start to split. Phones in dense areas often err by that much, which is why the radius is configurable.</p>
+   ${nlpSection(e.complaint_classifier)}
    <h2 style="margin-top:18px">Alert false-positive analysis</h2><p class="small muted">${esc(e.alerts.note)}</p>
    ${table([{ h: "Rule", f: r => esc(r.rule) }, { h: "Alerts", cls: "right", f: r => r.alerts }, { h: "On a real group", cls: "right", f: r => r.on_true_group }, { h: "False alarms", cls: "right", f: r => r.false_positive }, { h: "Precision", cls: "right", f: r => pct(r.precision) }], e.alerts.by_rule)}
    <p class="small">Real groups with no alert: ${e.alerts.missed_groups.length ? e.alerts.missed_groups.map(esc).join(", ") : "none"} of ${e.alerts.groups_expected}. Group that must stay quiet (${e.alerts.false_alarm_groups.map(esc).join(", ")}): no alert raised unless listed above as a false alarm.</p>

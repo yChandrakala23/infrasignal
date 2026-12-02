@@ -26,6 +26,17 @@ lines += ["", f"Suggested hits among missed documents: {mt['document_to_work']['
           f"## Clustering ({cl['n']} complaints, {cl['groups']} groups)", "", f"ARI {cl['ari']:.2f}, pairwise F1 {pc(cl['pairwise']['f1'])}.", "", "| Variant | ARI | Pair F1 |", "|---|---|---|"]
 for r in cl["ablation"]: lines.append(f"| {r['name']} | {r['ari']:.2f} | {pc(r['f1'])} |")
 for r in cl["gps_noise"]: lines.append(f"| GPS noise {r['gps_noise_m']} m | {r['ari']:.2f} | {pc(r['f1'])} |")
+nl = res["complaint_classifier"]; nt = nl["test"]; lv = nl["live_behaviour"]
+lines += ["", f"## Complaint text classifier ({nl['data']['train']} training, {nl['data']['test']} test examples)", "", nl["caveat"], "",
+          f"- Test accuracy **{pc(nt['accuracy'])}** (95% interval {pc(nt['accuracy_ci95'][0])} to {pc(nt['accuracy_ci95'][1])}), macro F1 {pc(nt['macro_f1'])}",
+          f"- Baselines: hand-written keyword rules {pc(nl['baselines']['keyword_rules']['accuracy'])}; always the commonest class {pc(nl['baselines']['majority_class']['accuracy'])}",
+          f"- Live behaviour (threshold {lv['threshold']}): accepts {pc(lv['coverage'])} of complaints at {pc(lv['accuracy_on_accepted'])} accuracy; {lv['sent_to_a_person']} of {lv['total']} go to a person; end-to-end {pc(lv['accuracy_all_if_uncertain_counted_wrong'])} counting those as wrong",
+          f"- Train/test overlap: {nl['leakage']['exact_duplicates']} exact copies, {nl['leakage']['near_duplicates_cosine_0_8']} near copies", "",
+          "| Category | Precision | Recall | F1 | Test n |", "|---|---|---|---|---|"]
+for k in nt["labels"]:
+    v = nt["per_class"][k]; lines.append(f"| {k} | {pc(v['precision'])} | {pc(v['recall'])} | {pc(v['f1'])} | {v['support']} |")
+lines += ["", "Confusion matrix (rows true, columns predicted: " + ", ".join(nt["labels"]) + ")", ""] + [f"    {row}" for row in nt["confusion_matrix"]]
+lines += ["", "By kind of wording: " + "; ".join(f"{k} {pc(v['accuracy'])} (n={v['n']})" for k, v in nl["by_tag"].items()), "", "Limits:"] + [f"- {l}" for l in nl["limitations"]]
 lines += ["", "## Alerts", ""] + [f"- {r['rule']}: {r['alerts']} alerts, {r['false_positive']} false positives" for r in res["alerts"]["by_rule"]]
 lines += [f"- Real groups with no alert: {res['alerts']['missed_groups'] or 'none'}", "", "## Limitations", ""] + [f"- {l}" for l in res["limitations"]]
 (out / "EVALUATION_RESULTS.md").write_text("\n".join(lines) + "\n")

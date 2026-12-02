@@ -547,6 +547,445 @@
   ],
   "note": "An alert counts as a false positive when the reports behind it do not belong to a labelled group that should raise an alert (isolated reports, or the 2-report pair 'D1'). Several rules can fire for the same real group, so alert counts exceed group counts."
  },
+ "complaint_classifier": {
+  "model": {
+   "version": "tfidf-logreg-v1",
+   "algorithm": "TF-IDF (word 1-2 grams + char 2-5 grams) + logistic regression",
+   "train_examples": 251,
+   "classes": [
+    "pothole",
+    "road_blockage",
+    "waterlogging",
+    "construction_roadwork",
+    "damaged_road",
+    "other"
+   ],
+   "C": 1.0,
+   "threshold": 0.3
+  },
+  "caveat": "Both the training examples and the test examples were written by the project developers (with an AI assistant), not collected from real citizens. The test examples were written separately from the training ones with different wording, typos and mixed complaints, and the script checks that none are copies. Even so, real complaints will be messier. Treat these scores as a sanity check that the method works, not as the accuracy you will get in the field.",
+  "limitations": [
+   "English only. Romanised Kannada appears in a handful of examples (for example 'gadde' for pothole); this is far too little to claim it works for Kannada or Hindi.",
+   "Text in Kannada, Hindi or other scripts is refused rather than guessed.",
+   "A complaint that describes two problems gets one label (the main one). The model is not a multi-label classifier.",
+   "The test set has about 24 examples per road category and 41 'other'. With so few, one example moves a class score by about 4 points; the confidence interval shows the spread.",
+   "'Other' is a catch-all. Footpaths, streetlights, garbage, signage and parking are all inside it, so it was not tested for fine distinctions inside that group.",
+   "The model uses text only. A photo of a pothole with the description 'see photo' cannot be classified.",
+   "Low-confidence complaints are not classified at all; they go to a person. Accuracy figures for the accepted ones do not apply to the rest."
+  ],
+  "data": {
+   "train": 251,
+   "test": 162,
+   "train_per_class": {
+    "pothole": 40,
+    "road_blockage": 40,
+    "waterlogging": 40,
+    "construction_roadwork": 40,
+    "damaged_road": 40,
+    "other": 51
+   },
+   "test_per_class": {
+    "pothole": 24,
+    "road_blockage": 24,
+    "waterlogging": 24,
+    "construction_roadwork": 25,
+    "damaged_road": 24,
+    "other": 41
+   },
+   "authorship": "written by the developers; not real citizen text"
+  },
+  "leakage": {
+   "exact_duplicates": 0,
+   "near_duplicates_cosine_0_8": 0,
+   "max_similarity": 0.732,
+   "median_similarity": 0.226,
+   "near_examples": []
+  },
+  "cross_validation_on_train": {
+   "macro_f1": 0.906,
+   "accuracy": 0.9044,
+   "folds": 5,
+   "threshold_table": [
+    {
+     "threshold": 0.3,
+     "coverage": 0.793,
+     "accuracy_on_accepted": 0.97
+    },
+    {
+     "threshold": 0.35,
+     "coverage": 0.649,
+     "accuracy_on_accepted": 0.975
+    },
+    {
+     "threshold": 0.4,
+     "coverage": 0.498,
+     "accuracy_on_accepted": 0.992
+    },
+    {
+     "threshold": 0.45,
+     "coverage": 0.382,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.5,
+     "coverage": 0.263,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.55,
+     "coverage": 0.199,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.6,
+     "coverage": 0.104,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.65,
+     "coverage": 0.044,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.7,
+     "coverage": 0.024,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.75,
+     "coverage": 0.016,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.8,
+     "coverage": 0.008,
+     "accuracy_on_accepted": 1.0
+    },
+    {
+     "threshold": 0.85,
+     "coverage": 0.0,
+     "accuracy_on_accepted": 0.0
+    },
+    {
+     "threshold": 0.9,
+     "coverage": 0.0,
+     "accuracy_on_accepted": 0.0
+    }
+   ]
+  },
+  "test": {
+   "accuracy": 0.9259259259259259,
+   "accuracy_ci95": [
+    0.8827160493827161,
+    0.9629629629629629
+   ],
+   "macro_f1": 0.9287554083280884,
+   "per_class": {
+    "pothole": {
+     "precision": 1.0,
+     "recall": 0.875,
+     "f1": 0.9333333333333333,
+     "support": 24
+    },
+    "road_blockage": {
+     "precision": 0.8888888888888888,
+     "recall": 1.0,
+     "f1": 0.9411764705882353,
+     "support": 24
+    },
+    "waterlogging": {
+     "precision": 0.8571428571428571,
+     "recall": 1.0,
+     "f1": 0.923076923076923,
+     "support": 24
+    },
+    "construction_roadwork": {
+     "precision": 0.9583333333333334,
+     "recall": 0.92,
+     "f1": 0.9387755102040817,
+     "support": 25
+    },
+    "damaged_road": {
+     "precision": 0.9565217391304348,
+     "recall": 0.9166666666666666,
+     "f1": 0.9361702127659574,
+     "support": 24
+    },
+    "other": {
+     "precision": 0.9230769230769231,
+     "recall": 0.8780487804878049,
+     "f1": 0.9,
+     "support": 41
+    }
+   },
+   "labels": [
+    "pothole",
+    "road_blockage",
+    "waterlogging",
+    "construction_roadwork",
+    "damaged_road",
+    "other"
+   ],
+   "confusion_matrix": [
+    [
+     21,
+     0,
+     1,
+     0,
+     0,
+     2
+    ],
+    [
+     0,
+     24,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     24,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0,
+     23,
+     0,
+     1
+    ],
+    [
+     0,
+     1,
+     0,
+     1,
+     22,
+     0
+    ],
+    [
+     0,
+     1,
+     3,
+     0,
+     1,
+     36
+    ]
+   ]
+  },
+  "live_behaviour": {
+   "threshold": 0.3,
+   "accepted": 137,
+   "total": 162,
+   "coverage": 0.845679012345679,
+   "accuracy_on_accepted": 0.9416058394160584,
+   "sent_to_a_person": 25,
+   "accuracy_all_if_uncertain_counted_wrong": 0.7962962962962963
+  },
+  "threshold_sweep_on_test": [
+   {
+    "threshold": 0.3,
+    "coverage": 0.845679012345679,
+    "accuracy_on_accepted": 0.9416058394160584
+   },
+   {
+    "threshold": 0.35,
+    "coverage": 0.7777777777777778,
+    "accuracy_on_accepted": 0.9444444444444444
+   },
+   {
+    "threshold": 0.4,
+    "coverage": 0.6358024691358025,
+    "accuracy_on_accepted": 0.9805825242718447
+   },
+   {
+    "threshold": 0.45,
+    "coverage": 0.4876543209876543,
+    "accuracy_on_accepted": 1.0
+   },
+   {
+    "threshold": 0.5,
+    "coverage": 0.3950617283950617,
+    "accuracy_on_accepted": 1.0
+   },
+   {
+    "threshold": 0.6,
+    "coverage": 0.2037037037037037,
+    "accuracy_on_accepted": 1.0
+   }
+  ],
+  "by_tag": {
+   "boundary": {
+    "n": 8,
+    "accuracy": 0.75
+   },
+   "informal": {
+    "n": 9,
+    "accuracy": 1.0
+   },
+   "multi_issue": {
+    "n": 6,
+    "accuracy": 0.8333333333333334
+   },
+   "romanised": {
+    "n": 2,
+    "accuracy": 1.0
+   },
+   "short": {
+    "n": 10,
+    "accuracy": 1.0
+   },
+   "typo": {
+    "n": 8,
+    "accuracy": 1.0
+   },
+   "no_tag (plain complaints)": {
+    "n": 126,
+    "accuracy": 0.9285714285714286
+   }
+  },
+  "baselines": {
+   "majority_class": {
+    "label": "other",
+    "accuracy": 0.25308641975308643
+   },
+   "keyword_rules": {
+    "accuracy": 0.8024691358024691,
+    "macro_f1": 0.8057493299889905
+   }
+  },
+  "refusal_probes": {
+   "empty": {
+    "status": "empty",
+    "category": null
+   },
+   "kannada_script": {
+    "status": "unsupported_language",
+    "category": null
+   },
+   "hindi_script": {
+    "status": "unsupported_language",
+    "category": null
+   },
+   "gibberish": {
+    "status": "uncertain",
+    "category": null
+   },
+   "digits_only": {
+    "status": "empty",
+    "category": null
+   }
+  },
+  "misclassified": [
+   {
+    "text": "Hole in the road near the petrol pump, filled with rain water so you cannot see it.",
+    "truth": "pothole",
+    "predicted": "waterlogging",
+    "confidence": 0.41
+   },
+   {
+    "text": "Many potholes on this road, and also the street light is not working.",
+    "truth": "pothole",
+    "predicted": "other",
+    "confidence": 0.33
+   },
+   {
+    "text": "There's a crater on the road opposite the mall's parking exit.",
+    "truth": "pothole",
+    "predicted": "other",
+    "confidence": 0.26
+   },
+   {
+    "text": "An asphalt laying machine is working at night, there is no light or signboard.",
+    "truth": "construction_roadwork",
+    "predicted": "other",
+    "confidence": 0.36
+   },
+   {
+    "text": "Bridge repair works make the road narrow and slow, only one vehicle can pass at a time.",
+    "truth": "construction_roadwork",
+    "predicted": "road_blockage",
+    "confidence": 0.4
+   },
+   {
+    "text": "The road in our colony is completely wrecked after the heavy trucks used it for the construction site next door.",
+    "truth": "damaged_road",
+    "predicted": "construction_roadwork",
+    "confidence": 0.28
+   },
+   {
+    "text": "The street road is worn down to the mud, it's not a road anymore.",
+    "truth": "damaged_road",
+    "predicted": "road_blockage",
+    "confidence": 0.25
+   },
+   {
+    "text": "My water bill is wrong, how can I correct it?",
+    "truth": "other",
+    "predicted": "waterlogging",
+    "confidence": 0.42
+   },
+   {
+    "text": "The bus stop bench is broken and needs replacing.",
+    "truth": "other",
+    "predicted": "damaged_road",
+    "confidence": 0.37
+   },
+   {
+    "text": "The road signage near the school is faded and cannot be read.",
+    "truth": "other",
+    "predicted": "waterlogging",
+    "confidence": 0.22
+   },
+   {
+    "text": "No water in the tap since yesterday morning.",
+    "truth": "other",
+    "predicted": "waterlogging",
+    "confidence": 0.37
+   },
+   {
+    "text": "The compound wall of the park has fallen down.",
+    "truth": "other",
+    "predicted": "road_blockage",
+    "confidence": 0.39
+   }
+  ],
+  "field": {
+   "real": {
+    "reports_with_text": 0,
+    "model_confident": 0,
+    "sent_to_a_person": 0,
+    "sorted_by_model": 0,
+    "citizen_choice_vs_model": {
+     "n": 0,
+     "agree": 0
+    },
+    "staff_choice_vs_model": {
+     "n": 0,
+     "agree": 0
+    }
+   },
+   "demo": {
+    "reports_with_text": 0,
+    "model_confident": 0,
+    "sent_to_a_person": 0,
+    "sorted_by_model": 0,
+    "citizen_choice_vs_model": {
+     "n": 0,
+     "agree": 0
+    },
+    "staff_choice_vs_model": {
+     "n": 0,
+     "agree": 0
+    }
+   },
+   "note": "Agreement with staff corrections is the closest thing to a field accuracy figure, but staff only see reports that were flagged or that they chose to open, so it is biased towards hard cases."
+  }
+ },
  "limitations": [
   "Extraction: the first sample pack uses 'Label: value' tables and the extractor was tuned on it, so its 100% is not independent. Narrative set 1 was used to find and fix gaps (its post-fix score is not independent either). Only narrative set 2 was never used for tuning.",
   "Real scanned documents (skewed, stamped, handwritten, Kannada government documents) were not available. OCR and Kannada OCR (eng / kan / eng+kan) were tested only on pages the developers rendered themselves, including degraded versions; this shows the pipeline works, not how accurate it is on real documents.",
@@ -556,6 +995,6 @@
   "Road geometry is a small hand-placed approximation (22 roads), not a surveyed centreline. Work-to-road linking is by road name and ward because roadwork records carry no coordinates.",
   "Alert analysis runs without road data, so segment-based rules (road hotspot) are not exercised."
  ],
- "generated_at": "2026-11-12T12:04:27.505720",
- "seconds": 7.3
+ "generated_at": "2026-12-01T17:41:30.711742",
+ "seconds": 11.4
 }

@@ -22,7 +22,7 @@ EPS_M = float(os.getenv("CLUSTER_EPS_M", 40))
 WINDOW_DAYS = float(os.getenv("CLUSTER_WINDOW_DAYS", 60))
 TEXT_COMPAT = 0.35
 GROUP = {"pothole": "surface", "damaged_road": "surface", "cracks": "surface", "recurring": "surface",
-         "waterlogging": "water", "incomplete_work": "work", "footpath": "footpath", "service_lane": "lane", "other": "other"}
+         "waterlogging": "water", "incomplete_work": "work", "construction_roadwork": "work", "road_blockage": "blockage", "footpath": "footpath", "service_lane": "lane", "other": "other"}
 
 
 def candidate_pairs(reps, eps_m):

@@ -53,7 +53,7 @@ def test_every_third_party_import_in_the_app_is_a_declared_runtime_requirement()
             "psycopg2": "psycopg2-binary", "jose": "python-jose", "bs4": "beautifulsoup4", "yaml": "pyyaml"}
     need = set()
     for f in (ROOT / "app").rglob("*.py"):
-        for node in ast.walk(ast.parse(f.read_text())):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             names = [a.name.split(".")[0] for a in node.names] if isinstance(node, ast.Import) else [node.module.split(".")[0]] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else []
             for n in names:
                 if n not in sys.stdlib_module_names and n != "app":
