@@ -63,6 +63,17 @@ Status against the build specification ("INFRASIGNAL — build to 60% completion
 | Notifications (SMS / email / push) to citizens or authorities | **Not done**; alerts appear in the dashboard only |
 | Kannada interface / complaint text | **Not done** (the sentence-embedding option is multilingual, untested). Kannada *document OCR* is a separate item, see above; extraction still keys on English labels, identifiers, numbers and dates (Kannada numerals parse) |
 
+## AI features (round 6, see AI_FEATURES.md)
+| Requirement | Status |
+|---|---|
+| Classify free-text complaints into 5 categories (+ other), with labelled train and test data | Implemented. Test data is developer-written, not real citizen text |
+| Model says when it is not sure; people can correct it; corrections audited | Implemented |
+| Accuracy measured on held-out data, baselines, confusion matrix, per-category scores | Implemented (Evaluation page). 92.6 % on developer-written test set |
+| Kannada / Hindi complaints | Not supported (refused, not guessed) |
+| Smart Route Planner: fastest route, issues on it with type and severity, alternative, both times, time saved | Implemented and tested on a synthetic city and mocked servers |
+| Live OSRM / Nominatim / real OSM roads | Not tested here (no network access in the build environment) |
+| Live traffic | Not available; delay per issue is an assumption |
+
 ## Backend, roles, UI
 | Requirement | Status |
 |---|---|

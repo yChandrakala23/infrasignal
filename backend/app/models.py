@@ -543,6 +543,13 @@ class Report(Base):
     ward_id = Column(Integer, ForeignKey("wards.id"))
     photo_hash = Column(String(32))
     gov_match_status = Column(String(20), default="unmatched")  # matched, possible, unmatched
+    # --- NLP complaint classification (migration 0006). The AI never overwrites a person's choice:
+    #     `category` is what is used everywhere; these columns record what the model said and who decided.
+    ai_category = Column(String(40))      # the model's best guess (even when it was too unsure to use it)
+    ai_confidence = Column(Float)
+    ai_status = Column(String(30))        # confident, uncertain, unsupported_language, empty
+    ai_model = Column(String(40))
+    category_source = Column(String(20))  # citizen, ai_auto, needs_review, staff
     __table_args__ = (Index("ix_report_latlon", "lat", "lon"),)
 
 

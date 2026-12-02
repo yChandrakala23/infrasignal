@@ -28,6 +28,10 @@ async function fillImages(root) {
     try { const r = await fetch(img.dataset.src, { headers: { Authorization: "Bearer " + a.token } }); if (r.ok) { img.src = URL.createObjectURL(await r.blob()); img.onclick = () => window.open(img.src); } } catch { }
   }
 }
+const srcBadge = x => ({ ai_auto: ' <span class="badge b-inferred" title="Category chosen by the text classifier">AI-sorted' + (x.ai_confidence != null ? " " + pct(x.ai_confidence) : "") + "</span>",
+  needs_review: ' <span class="badge b-bad" title="The classifier was not sure. A person should choose the category.">Needs sorting</span>',
+  staff: ' <span class="badge b-ok" title="A staff member set this category">Staff-set</span>' }[x.category_source] ||
+  (x.category_source === "citizen" && x.ai_status === "confident" && x.ai_category && x.ai_category !== x.category ? ' <span class="badge b-inferred" title="The text suggests a different category than the citizen chose">AI differs: ' + esc(CAT[x.ai_category] || x.ai_category) + "</span>" : ""));
 const gm = s => ({ matched: '<span class="badge b-official">Record linked</span>', possible: '<span class="badge b-inferred">Suggested only</span>', unmatched: '<span class="badge b-neutral">No record found</span>' }[s] || "");
 
 /* ---------- overview ---------- */
@@ -109,32 +113,41 @@ async function openCluster(id) {
 
 /* ---------- reports ---------- */
 AV.reports = async el => {
-  const f = { status: "", category: "", cluster: "", q: "", no_road: "" }; let page = 1;
+  const f = { status: "", category: "", cluster: "", q: "", no_road: "", review: "" }; let page = 1;
   el.innerHTML = `<h1>All reports</h1><div class="filters"><div><label for="rs">Status</label><select id="rs"><option value="">All</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
    <div><label for="rc">Category</label><select id="rc"><option value="">All</option>${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
    <div><label for="rg">Grouping</label><select id="rg"><option value="">All</option><option value="any">In a cluster</option><option value="none">Not grouped</option></select></div>
    <div><label for="rr">Road</label><select id="rr"><option value="">All</option><option value="1">Not near any mapped road</option></select></div>
+   <div><label for="rv">Category sorting</label><select id="rv"><option value="">All</option><option value="needs_review">Needs a person to sort</option><option value="ai_disagrees">AI differs from citizen</option><option value="ai_sorted">Sorted by AI</option></select></div>
    <div><label for="rq">Search</label><input id="rq" type="search" placeholder="text or reference"></div></div><div id="rl"></div>`;
   const draw = async () => {
     const r = await api("/api/authority/reports" + qs({ ...f, page }));
-    $("#rl").innerHTML = `<p class="muted small">${r.total} report(s)</p>` + table([{ h: "Ref", f: x => `<span class="nowrap">${esc(x.ref)}</span>${sample(x.sample)}` }, { h: "Problem", cls: "desc", f: x => `<b>${esc(CAT[x.category] || x.category)}</b><br>${esc(x.description || "")}` },
+    $("#rl").innerHTML = `<p class="muted small">${r.total} report(s)</p>` + table([{ h: "Ref", f: x => `<span class="nowrap">${esc(x.ref)}</span>${sample(x.sample)}` }, { h: "Problem", cls: "desc", f: x => `<b>${esc(CAT[x.category] || x.category)}</b>${srcBadge(x)}<br>${esc(x.description || "")}` },
       { h: "Road", f: x => esc(x.road || "–") + (x.road_name_typed ? `<br><span class="small muted">typed: ${esc(x.road_name_typed)}</span>` : "") }, { h: "Cluster", f: x => x.cluster_id ? "#" + x.cluster_id : "–" }, { h: "Photos", cls: "right", f: x => x.photos }, { h: "Status", f: x => esc(STATUS[x.status] || x.status) }, { h: "Received", f: x => dt(x.created_at) }], r.items, { click: true, empty: "No reports." }) +
       `<div class="pager"><button class="btn ghost sm" id="pv" ${page <= 1 ? "disabled" : ""}>Previous</button><span class="small">Page ${page}</span><button class="btn ghost sm" id="nx" ${page * 50 >= r.total ? "disabled" : ""}>Next</button></div>`;
     onRows($("#rl"), r.items, x => openReport(x));
     $("#pv").onclick = () => { page--; draw(); }; $("#nx").onclick = () => { page++; draw(); };
   };
   const bind = (id, k) => $(id).onchange = e => { f[k] = e.target.value; page = 1; draw(); };
-  bind("#rs", "status"); bind("#rc", "category"); bind("#rg", "cluster"); bind("#rr", "no_road"); bind("#rq", "q");
+  bind("#rs", "status"); bind("#rc", "category"); bind("#rg", "cluster"); bind("#rr", "no_road"); bind("#rq", "q"); bind("#rv", "review");
   await draw();
 };
+function aiLine(x) {
+  if (!x.ai_status) return "";
+  const names = { confident: "the model was confident", uncertain: "the model was not sure", unsupported_language: "the text is not in a language the model reads", empty: "no text" };
+  const guess = x.ai_category ? `${esc(CAT[x.ai_category] || x.ai_category)}${x.ai_confidence != null ? " (" + pct(x.ai_confidence) + ")" : ""}` : "no suggestion";
+  return `<p class="small muted">Text classifier: ${guess}; ${names[x.ai_status] || esc(x.ai_status)}. Category set by: ${esc({ citizen: "the citizen", ai_auto: "the classifier", needs_review: "nobody yet (needs sorting)", staff: "a staff member" }[x.category_source] || "–")}.</p>`;
+}
 function openReport(x) {
-  const d = drawer(`<h2 style="padding-right:70px">${esc(x.ref)}${sample(x.sample)}</h2><p><b>${esc(CAT[x.category] || x.category)}</b> · ${esc(STATUS[x.status] || x.status)}</p><p>${esc(x.description || "(no description)")}</p>
+  const d = drawer(`<h2 style="padding-right:70px">${esc(x.ref)}${sample(x.sample)}</h2><p><b>${esc(CAT[x.category] || x.category)}</b> · ${esc(STATUS[x.status] || x.status)}</p>${aiLine(x)}
+   ${CAN_WRITE ? `<div class="row" style="margin-bottom:8px"><label class="small" for="ncat" style="margin:0">Correct the category</label><select id="ncat" style="width:auto">${Object.entries(CAT).map(([k, v]) => `<option value="${k}"${k === x.category ? " selected" : ""}>${v}</option>`).join("")}</select><button class="btn ghost sm" id="svcat">Set category</button></div>` : ""}<p>${esc(x.description || "(no description)")}</p>
    <dl class="kv"><dt>Location</dt><dd>${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}</dd><dt>Road</dt><dd>${esc(x.road || "not near a mapped road")}</dd><dt>Ward</dt><dd>${esc(x.ward || "–")}</dd><dt>Cluster</dt><dd>${x.cluster_id ? "#" + x.cluster_id : "not grouped"}</dd><dt>Contact</dt><dd>${esc(x.contact || "none given")}</dd></dl>
    <div class="g-photos" style="margin:10px 0">${x.photo_ids.map(p => `<img alt="Photo for ${esc(x.ref)}" data-src="/api/authority/photos/${p}${p === 0 ? "?report_id=" + x.id : ""}">`).join("")}</div>
    ${CAN_WRITE ? `<h3>Update status</h3><div class="row"><select id="ns" style="width:auto">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === x.status ? " selected" : ""}>${v}</option>`).join("")}</select><input id="nn" placeholder="Public note (optional)" style="flex:1"><button class="btn sm" id="sv">Save</button></div>` : ""}
    ${x.cluster_id ? `<p style="margin-top:12px"><a href="#" id="oc">Open cluster #${x.cluster_id}</a></p>` : ""}`);
   fillImages(d);
   if (CAN_WRITE) $("#sv", d).onclick = async () => { try { await api(`/api/authority/reports/${x.id}/status`, { method: "PATCH", form: { status: $("#ns", d).value, note_public: $("#nn", d).value } }); toast("Status updated"); closeDrawer(); go("reports"); } catch (e) { toast(e.message, true); } };
+  if (CAN_WRITE) $("#svcat", d).onclick = async () => { try { const r = await api(`/api/authority/reports/${x.id}/category`, { method: "POST", form: { category: $("#ncat", d).value } }); toast(r.changed ? "Category changed. Reports were re-grouped." : "Category confirmed"); closeDrawer(); go("reports"); } catch (e) { toast(e.message, true); } };
   const oc = $("#oc", d); if (oc) oc.onclick = e => { e.preventDefault(); openCluster(x.cluster_id); };
 }
 

@@ -240,8 +240,15 @@ def eval_alerts():
             "note": "An alert counts as a false positive when the reports behind it do not belong to a labelled group that should raise an alert (isolated reports, or the 2-report pair 'D1'). Several rules can fire for the same real group, so alert counts exceed group counts."}
 
 
+def _complaint_classifier(db):
+    from . import complaint_eval
+    r = complaint_eval.evaluate()
+    r["field"] = complaint_eval.field_feedback(db)
+    return r
+
+
 def run_all(db):
     t = time.time()
     res = {"caveat": CAVEAT, "extraction": eval_extraction(), "matching": eval_matching(db), "clustering": eval_clustering(), "alerts": eval_alerts(),
-           "limitations": LIMITATIONS, "generated_at": datetime.utcnow().isoformat(), "seconds": round(time.time() - t, 1)}
+           "complaint_classifier": _complaint_classifier(db), "limitations": LIMITATIONS, "generated_at": datetime.utcnow().isoformat(), "seconds": round(time.time() - t, 1)}
     return res

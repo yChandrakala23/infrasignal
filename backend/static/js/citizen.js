@@ -78,10 +78,37 @@ async function openRoad(id) {
 async function initPick() {
   if (pickMap) return;
   const cats = await api("/api/public/categories");
-  $("#cat").innerHTML = cats.map(c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("");
+  $("#cat").innerHTML = `<option value="auto">Suggest from my description</option>` + cats.map(c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("");
+  watchDescription();
   pickMap = baseMap("pick");
   pickMap.on("click", e => setPin(e.latlng.lat, e.latlng.lng, null));
   api("/api/public/roads").then(g => L.geoJSON(g, { style: { color: "#5b6770", weight: 3, opacity: .55 }, interactive: false }).addTo(pickMap));
+}
+/* ---------- AI suggestion: the text is sent to /api/public/classify as the citizen types (nothing is stored) ---------- */
+let aiTimer, aiSeq = 0;
+function watchDescription() {
+  $("#desc").addEventListener("input", () => {
+    clearTimeout(aiTimer);
+    const text = $("#desc").value.trim();
+    if (text.length < 12) { $("#aihint").innerHTML = ""; return; }
+    aiTimer = setTimeout(() => suggest(text), 700);
+  });
+  $("#cat").addEventListener("change", () => { if ($("#cat").value !== "auto") $("#aihint").dataset.chosen = "1"; else delete $("#aihint").dataset.chosen; });
+}
+async function suggest(text) {
+  const my = ++aiSeq;
+  try {
+    const j = await api("/api/public/classify", { method: "POST", form: { text } });
+    if (my !== aiSeq) return;   // a newer keystroke is already being classified
+    const box = $("#aihint");
+    if (j.status === "confident") {
+      box.innerHTML = `<div class="sugg sure"><b>This looks like: ${esc(j.categories[j.category] || j.label)}</b> <span class="muted small">(${pct(j.confidence)} sure, a suggestion only)</span>
+        <div class="row"><button type="button" class="btn sm" id="useSugg">Use this</button><span class="small muted">Not right? Pick another type below.</span></div></div>`;
+      $("#useSugg").onclick = () => { $("#cat").value = j.category; toast("Type set to " + (j.categories[j.category] || j.category)); };
+    } else {
+      box.innerHTML = `<div class="sugg"><b>We could not tell the type of problem from this text.</b> <span class="small">${esc(j.reason || "")}</span><div class="small muted">Please pick the closest type below. Your report is accepted either way.</div></div>`;
+    }
+  } catch (e) { $("#aihint").innerHTML = ""; }   // suggestion is optional: the form works without it
 }
 async function setPin(lat, lon, acc) {
   pos = { lat, lon, acc };
@@ -117,9 +144,10 @@ $("#f").onsubmit = async e => {
     const r = await fetch("/api/reports", { method: "POST", body: fd }), j = await r.json();
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Check the form and try again");
     try { localStorage.setItem("is_last", JSON.stringify({ ref: j.ref, token: j.token })); } catch { }
-    e.target.reset(); $("#prev").innerHTML = "";
+    e.target.reset(); $("#prev").innerHTML = ""; $("#aihint").innerHTML = "";
     $("#done").innerHTML = `<div class="receipt"><h2>Report received</h2><p>Reference <span class="code">${esc(j.ref)}</span><br>Tracking code <span class="code">${esc(j.token)}</span></p>
       <p class="small"><b>Write both down now.</b> The tracking code is shown only once.</p>
+      <p class="small">Type: <b>${esc(j.category_label)}</b> ${{ citizen: "(chosen by you)", ai_auto: "(sorted automatically from your description; staff can correct it)", needs_review: "(we could not tell from your description, so staff will sort it)" }[j.category_source] || ""}</p>
       <p class="small">Location: ${j.location.road ? esc(j.location.road) : "no mapped road within 60 m (kept for review)"}${j.location.ward ? ", " + esc(j.location.ward) : ""}.</p>
       ${j.grouped_with_similar ? '<p class="small">It was grouped with similar reports nearby.</p>' : ""}${j.duplicate ? '<p class="small">This looks like a repeat of a report you just sent.</p>' : ""}</div>`;
     loadReports();

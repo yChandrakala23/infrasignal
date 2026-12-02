@@ -148,7 +148,7 @@ def test_original_prototype_database_without_alembic_version_is_adopted_by_init_
     e = create_engine(url)
     with e.connect() as c:
         assert [tuple(r) for r in c.execute(text("SELECT id, email FROM users"))] == before
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
         assert c.execute(text("SELECT count(*) FROM work_source_links")).scalar() == 0
     e.dispose()
     assert alembic(url, "check").returncode == 0

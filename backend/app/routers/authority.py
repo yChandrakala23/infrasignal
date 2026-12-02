@@ -87,7 +87,8 @@ def cluster_detail(cid: int, u=Depends(staff), db: Session = Depends(get_db)):
     return {**_cluster_row(db, c), "note_internal": c.note_internal, "evidence": c.evidence,
             "reports": [{"id": r.id, "ref": r.public_ref, "category": r.category, "description": r.description, "lat": r.lat, "lon": r.lon, "road_name_typed": r.road_name,
                          "status": r.status, "created_at": r.created_at, "photos": photos.get(r.id, []) or ([0] if r.photo_path else []), "sample": r.is_demo,
-                         "road_distance_m": r.road_distance_m} for r in reps],
+                         "road_distance_m": r.road_distance_m, "category_source": r.category_source, "ai_category": r.ai_category,
+                         "ai_confidence": r.ai_confidence} for r in reps],
             "related_works": [link_json(db, l) for l in links],
             "related_works_note": "Links are suggestions from the road and ward match. Only an officer-verified link is shown to the public.",
             "alerts": [{"id": a.id, "rule": a.rule, "severity": a.severity, "title": a.title, "status": a.status, "created_at": a.created_at, "updated_at": a.updated_at} for a in alerts]}
@@ -158,9 +159,12 @@ def _photo_ids(db, r):
 
 @router.get("/reports")
 def reports(status: str = "", category: str = "", cluster: str = "", road_id: int | None = None, no_road: bool = False, q: str = "",
-            page: int = 1, u=Depends(staff), db: Session = Depends(get_db)):
+            review: str = "", page: int = 1, u=Depends(staff), db: Session = Depends(get_db)):
     R = m.Report
     qs = db.query(R)
+    if review == "needs_review": qs = qs.filter(R.category_source == "needs_review")
+    elif review == "ai_disagrees": qs = qs.filter(R.category_source == "citizen", R.ai_status == "confident", R.ai_category != R.category)
+    elif review == "ai_sorted": qs = qs.filter(R.category_source == "ai_auto")
     if status: qs = qs.filter(R.status == status)
     if category: qs = qs.filter(R.category == category)
     if cluster == "none": qs = qs.filter(R.cluster_id.is_(None))
@@ -174,7 +178,8 @@ def reports(status: str = "", category: str = "", cluster: str = "", road_id: in
                                        "road": _road_name(db, r.road_id), "road_name_typed": r.road_name, "ward": r.ward_label, "status": r.status, "cluster_id": r.cluster_id,
                                        "photos": len(_photo_ids(db, r)), "photo_ids": _photo_ids(db, r),
                                        "contact": (r.contact if u.role == "admin" else ("provided" if r.contact else None)), "sample": r.is_demo,
-                                       "duplicate": r.is_duplicate, "gov_match_status": r.gov_match_status, "created_at": r.created_at} for r in items]}
+                                       "duplicate": r.is_duplicate, "gov_match_status": r.gov_match_status, "created_at": r.created_at,
+                                       "category_source": r.category_source, "ai_category": r.ai_category, "ai_confidence": r.ai_confidence, "ai_status": r.ai_status} for r in items]}
 
 
 @router.get("/photos/{photo_id}")
@@ -199,6 +204,22 @@ def set_status(rid: int, status: str = Form(...), note_public: str = Form(""), n
     db.add(m.ReportStatus(report_id=rid, status=status, note_public=note_public[:500], note_internal=note_internal[:2000], by_user=u.id))
     audit(db, u, "report_status", "report", rid, {"status": status}); db.commit()
     return {"ok": True}
+
+
+@router.post("/reports/{rid}/category")
+def set_report_category(rid: int, category: str = Form(...), note: str = Form(""), u=Depends(authority), db: Session = Depends(get_db)):
+    """A person decides the category. This overrides the citizen's choice and the AI suggestion, is recorded in the audit log
+    (with what the model had said, so the model can be checked against real corrections), and the reports are re-clustered."""
+    if category not in CATEGORIES: raise HTTPException(422, "Unknown category")
+    r = db.get(m.Report, rid)
+    if not r: raise HTTPException(404)
+    old, old_src = r.category, r.category_source
+    r.category, r.category_source = category, "staff"
+    audit(db, u, "report_category", "report", rid, {"from": old, "to": category, "previous_source": old_src, "ai_category": r.ai_category,
+                                                     "ai_confidence": r.ai_confidence, "note": note[:300]})
+    db.commit()
+    if old != category: recluster(db)
+    return {"ok": True, "category": category, "changed": old != category}
 
 
 @router.post("/reports/{rid}/move")

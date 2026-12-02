@@ -11,6 +11,7 @@ os.makedirs(UPLOAD, exist_ok=True)
 BBOX = (12.73, 13.27, 77.33, 77.85)  # lat_min, lat_max, lon_min, lon_max (Bengaluru metropolitan area)
 CATEGORIES = {
     "pothole": "Pothole", "damaged_road": "Damaged road surface", "cracks": "Cracks", "waterlogging": "Waterlogging / drainage",
+    "road_blockage": "Road blockage (fallen tree, debris, breakdown)", "construction_roadwork": "Construction / roadwork",
     "incomplete_work": "Incomplete or abandoned work", "recurring": "Repeatedly repaired, failing again",
     "footpath": "Damaged footpath", "service_lane": "Service lane issue", "other": "Other",
 }
