@@ -100,19 +100,38 @@ section[hidden]{display:none}
  <div class="report-wrap">
   <div>
    <h1>Report a road problem</h1>
-   <p>Place a pin where the problem is. The nearest road and ward are found automatically.</p>
-   <div class="row"><button type="button" class="btn" id="gpsBtn">Use my location</button><span class="muted small">or tap the map</span></div>
-   <div id="pick" class="map" style="margin-top:10px" aria-label="Choose the location"></div>
-   <div id="locbox" class="where muted">No location chosen yet.</div>
+   <p>Search for a landmark or road to jump the map there, then tap to place the pin.</p>
+
+   <!-- LANDMARK SEARCH — above the map so the user finds the area first -->
+   <label for="lm-search">🔍 Search landmark or road</label>
+   <div style="position:relative">
+    <input id="lm-search" type="search" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off" style="padding-right:38px">
+    <button type="button" id="lm-clear" title="Clear" aria-label="Clear landmark search"
+      style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.1rem;color:var(--ink-3);display:none">✕</button>
+   </div>
+   <!-- Dropdown rendered here by JS -->
+   <div id="lm-drop" style="display:none;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r) var(--r);background:var(--card);box-shadow:0 6px 16px rgba(0,0,0,.18);max-height:260px;overflow-y:auto;position:relative;z-index:9999"></div>
+   <p id="lm-status" style="display:none;font-size:.82rem;margin:4px 0 0;padding:4px 10px;border-radius:4px"></p>
+
+   <div class="row" style="margin:8px 0 4px"><button type="button" class="btn sm" id="gpsBtn">📍 Use my location</button><span class="muted small">or tap the map below</span></div>
+
+   <!-- BIGGER MAP -->
+   <div id="pick" class="map" style="margin-top:4px;height:380px" aria-label="Choose the location"></div>
+   <div id="locbox" class="where muted" style="margin-top:6px">No location chosen yet.</div>
   </div>
+
   <form id="f" novalidate>
-   <label for="cat">What is the problem?</label><select id="cat" name="category" required></select>
-   <label for="desc">What do you see? <span class="hint">(optional, up to 1000 characters)</span></label><textarea id="desc" name="description" rows="3" maxlength="1000"></textarea>
-   <label for="rn">Road or landmark <span class="hint">(optional — type to search, or tap the map to auto-fill)</span></label>
-   <input id="rn" name="road_name" maxlength="200" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off">
-   <label for="ph">Photos <span class="hint">(up to 3, each under 5 MB; location data inside photos is removed)</span></label><input id="ph" type="file" accept="image/*" multiple capture="environment">
+   <label for="cat">What is the problem?</label>
+   <select id="cat" name="category" required></select>
+   <label for="desc">What do you see? <span class="hint">(optional, up to 1000 characters)</span></label>
+   <textarea id="desc" name="description" rows="3" maxlength="1000"></textarea>
+   <label for="rn">Road or landmark name <span class="hint">(filled automatically — edit if needed)</span></label>
+   <input id="rn" name="road_name" maxlength="200" placeholder="Filled when you pick a location" readonly style="background:var(--paper);cursor:default">
+   <label for="ph">Photos <span class="hint">(up to 3, each under 5 MB; location data inside photos is removed)</span></label>
+   <input id="ph" type="file" accept="image/*" multiple capture="environment">
    <div class="photo-prev" id="prev"></div>
-   <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label><input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
+   <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label>
+   <input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
    <p id="ferr" class="notice bad" role="alert" hidden></p>
    <button class="btn primary block" style="margin-top:14px" id="submitBtn">Send report</button>
    <div id="done" aria-live="polite" style="margin-top:14px"></div>
