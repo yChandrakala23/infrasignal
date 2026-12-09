@@ -130,3 +130,30 @@ def geocode_place(
                 429, "Too many geocode requests — please wait a minute."
             )
     return routing.geocode(q, lat_hint, lon_hint)
+
+
+# ---------------------------------------------------------------------------
+# GET /api/public/reverse-geocode  — pin → place name
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/public/reverse-geocode")
+def reverse_geocode(
+    lat: float = Query(...),
+    lon: float = Query(...),
+    request: Request = None,
+):
+    """
+    Reverse-geocode a map pin to a human-readable place name.
+    Returns {"name", "road", "neighbourhood", "display_name", "lat", "lon"} or null.
+    Used by the report form to auto-fill the landmark field when the user taps the map.
+    """
+    if request:
+        client = hash_secret(request.client.host if request.client else "unknown")
+        rg_limit = int(os.getenv("GEOCODE_RATE_PER_MIN", 30))
+        if not routing.check_rate(client + ":revgeo", rg_limit):
+            raise HTTPException(429, "Too many requests — please wait a minute.")
+    result = routing.reverse_geocode(lat, lon)
+    if result is None:
+        return None
+    return result

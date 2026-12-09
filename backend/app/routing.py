@@ -1135,3 +1135,46 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
         "routes": routes,
         "notes": notes,
     }
+
+
+def reverse_geocode(lat: float, lon: float) -> dict | None:
+    """
+    Reverse-geocode a lat/lon to a human-readable place name using Nominatim.
+    Returns {"name", "road", "neighbourhood", "suburb", "lat", "lon"} or None on failure.
+    """
+    try:
+        r = httpx.get(
+            "https://nominatim.openstreetmap.org/reverse",
+            params={"lat": lat, "lon": lon, "format": "jsonv2", "addressdetails": 1},
+            timeout=5.0,
+            headers={"User-Agent": "InfraSignal-student-project/1.0 (reverse-geocode)"},
+        )
+        if r.status_code != 200:
+            return None
+        data = r.json()
+        addr = data.get("address", {})
+        # Build a short human-readable label: road/amenity + neighbourhood/suburb
+        parts = []
+        road = addr.get("road") or addr.get("pedestrian") or addr.get("footway") or ""
+        amenity = addr.get("amenity") or addr.get("building") or addr.get("shop") or ""
+        neighbourhood = (
+            addr.get("neighbourhood") or addr.get("suburb") or addr.get("quarter") or ""
+        )
+        if amenity:
+            parts.append(amenity)
+        if road and road != amenity:
+            parts.append(road)
+        if neighbourhood and neighbourhood not in parts:
+            parts.append(neighbourhood)
+        name = ", ".join(p for p in parts if p) or data.get("display_name", "")[:80]
+        return {
+            "name": name,
+            "road": road,
+            "neighbourhood": neighbourhood,
+            "display_name": data.get("display_name", "")[:120],
+            "lat": float(data.get("lat", lat)),
+            "lon": float(data.get("lon", lon)),
+        }
+    except Exception as exc:
+        log.debug("reverse_geocode failed: %s", exc)
+        return None

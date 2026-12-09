@@ -84,22 +84,200 @@ async function initPick() {
   pickMap.on("click", e => setPin(e.latlng.lat, e.latlng.lng, null));
   api("/api/public/roads").then(g => L.geoJSON(g, { style: { color: "#5b6770", weight: 3, opacity: .55 }, interactive: false }).addTo(pickMap));
 }
+
 async function setPin(lat, lon, acc) {
   pos = { lat, lon, acc };
-  pin ? pin.setLatLng([lat, lon]) : pin = L.marker([lat, lon], { draggable: true }).addTo(pickMap).on("dragend", e => { const p = e.target.getLatLng(); setPin(p.lat, p.lng, null); });
+  pin ? pin.setLatLng([lat, lon]) : pin = L.marker([lat, lon], { draggable: true }).addTo(pickMap)
+    .on("dragend", e => { const p = e.target.getLatLng(); setPin(p.lat, p.lng, null); });
   pickMap.setView([lat, lon], Math.max(pickMap.getZoom(), 16));
-  const box = $("#locbox"); box.textContent = "Finding the road…";
+
+  const box = $("#locbox");
+  box.textContent = "Finding road and landmark…";
+
+  // Run road lookup + reverse geocode in parallel
   try {
-    const j = await api(`/api/public/locate?lat=${lat}&lon=${lon}`);
+    const [j, rg] = await Promise.all([
+      api(`/api/public/locate?lat=${lat}&lon=${lon}`),
+      api(`/api/public/reverse-geocode?lat=${lat}&lon=${lon}`).catch(() => null),
+    ]);
+
     box.className = "where";
-    box.innerHTML = `<b>${j.road ? esc(j.road.name) : "No mapped road within 60 m"}</b><br><span class="small">${j.ward ? esc(j.ward) : "Ward not found"}${acc ? " · GPS accuracy about " + Math.round(acc) + " m" : ""}</span>` +
-      (j.road ? `<br><span class="small muted">${j.road.gov_status === "unmatched" ? "No government work record is linked to this road yet." : "A government work record may be linked to this road."}</span>` : `<br><span class="small muted">You can still send the report. It will be kept and reviewed.</span>`);
-  } catch (e) { box.className = "where"; box.textContent = e.message; }
+    box.innerHTML =
+      `<b>${j.road ? esc(j.road.name) : "No mapped road within 60 m"}</b>` +
+      `<br><span class="small">${j.ward ? esc(j.ward) : "Ward not found"}` +
+      `${acc ? " · GPS accuracy ~" + Math.round(acc) + " m" : ""}</span>` +
+      (j.road
+        ? `<br><span class="small muted">${j.road.gov_status === "unmatched"
+            ? "No government work record linked to this road yet."
+            : "A government work record may be linked to this road."}</span>`
+        : `<br><span class="small muted">You can still send the report — it will be kept for review.</span>`);
+
+    // Auto-fill landmark field if it's empty and reverse geocode found something useful
+    const rnEl = $("#rn");
+    if (rg && rg.name && !rnEl.value.trim()) {
+      rnEl.value = rg.name;
+      rnEl.dataset.autoFilled = "1";
+      showLandmarkInfo(lat, lon, rg.name, 0);
+    } else if (rnEl.value.trim() && rnEl.dataset.autoFilled !== "1") {
+      // User already typed something — check distance between typed landmark and pin
+      checkLandmarkDistance(lat, lon, rnEl.value.trim());
+    }
+  } catch (e) {
+    box.className = "where";
+    box.textContent = e.message;
+  }
 }
+
+/* Show info/warning below the landmark field */
+function showLandmarkInfo(pinLat, pinLon, landmarkName, distM) {
+  let el = $("#lm-info");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "lm-info";
+    el.style.cssText = "font-size:.82rem;margin:4px 0 6px;padding:5px 10px;border-radius:4px;border-left:4px solid var(--ok);background:color-mix(in srgb,var(--ok) 8%,transparent)";
+    $("#rn").insertAdjacentElement("afterend", el);
+  }
+  if (distM === 0) {
+    el.style.borderLeftColor = "var(--ok)";
+    el.style.background = "color-mix(in srgb,var(--ok) 8%,transparent)";
+    el.innerHTML = `📍 Auto-filled from map pin: <b>${esc(landmarkName)}</b>`;
+  } else if (distM > 500) {
+    el.style.borderLeftColor = "var(--inferred)";
+    el.style.background = "color-mix(in srgb,var(--inferred) 8%,transparent)";
+    el.innerHTML = `⚠ <b>${esc(landmarkName)}</b> is about ${Math.round(distM)} m from your pin. The pin location is what gets recorded — make sure it's correct.`;
+  } else {
+    el.style.borderLeftColor = "var(--official)";
+    el.style.background = "color-mix(in srgb,var(--official) 8%,transparent)";
+    el.innerHTML = `✓ <b>${esc(landmarkName)}</b> — ${Math.round(distM)} m from your pin`;
+  }
+}
+
+function hideLandmarkInfo() {
+  const el = $("#lm-info");
+  if (el) el.remove();
+}
+
+/* Haversine in metres (client-side) */
+function _hvM(lat1, lon1, lat2, lon2) {
+  const R = 6371008, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+/* When pin is set and user has already typed a landmark, geocode it and check distance */
+async function checkLandmarkDistance(pinLat, pinLon, landmarkText) {
+  try {
+    const results = await api(
+      `/api/public/geocode?q=${encodeURIComponent(landmarkText)}&lat_hint=${pinLat}&lon_hint=${pinLon}`
+    ).catch(() => []);
+    if (!results || !results.length) return;
+    const best = results[0];
+    const distM = _hvM(pinLat, pinLon, best.lat, best.lon);
+    showLandmarkInfo(pinLat, pinLon, landmarkText, distM);
+  } catch {}
+}
+
 $("#gpsBtn").onclick = () => {
   if (!navigator.geolocation) return toast("Location is not available in this browser. Tap the map instead.", true);
-  navigator.geolocation.getCurrentPosition(p => setPin(p.coords.latitude, p.coords.longitude, p.coords.accuracy), () => toast("Could not get your location. Tap the map instead.", true), { enableHighAccuracy: true, timeout: 10000 });
+  navigator.geolocation.getCurrentPosition(
+    p => setPin(p.coords.latitude, p.coords.longitude, p.coords.accuracy),
+    () => toast("Could not get your location. Tap the map instead.", true),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
 };
+
+/* ---------- landmark field: autocomplete + distance check ---------- */
+(function wireLandmarkField() {
+  const rnEl = $("#rn");
+  if (!rnEl) return;
+
+  // Create autocomplete dropdown
+  const drop = document.createElement("div");
+  drop.id = "lm-drop";
+  drop.style.cssText = "background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:220px;overflow-y:auto;position:relative;z-index:100";
+  rnEl.insertAdjacentElement("afterend", drop);
+
+  let _t;
+  rnEl.addEventListener("input", () => {
+    // Clear auto-fill flag when user edits manually
+    delete rnEl.dataset.autoFilled;
+    hideLandmarkInfo();
+    clearTimeout(_t);
+    const q = rnEl.value.trim();
+    if (q.length < 2) { drop.innerHTML = ""; return; }
+    _t = setTimeout(() => searchLandmark(q, drop), 300);
+  });
+
+  rnEl.addEventListener("blur", () => {
+    // On blur, if pin is set and field has text, do a distance check
+    setTimeout(() => {
+      const q = rnEl.value.trim();
+      if (q && pos && !rnEl.dataset.autoFilled) {
+        checkLandmarkDistance(pos.lat, pos.lon, q);
+      }
+      drop.innerHTML = "";
+    }, 200);
+  });
+})();
+
+async function searchLandmark(q, drop) {
+  // Run road search + geocoding in parallel, bias toward pin location if set
+  const hintPart = pos ? `&lat_hint=${pos.lat}&lon_hint=${pos.lon}` : "";
+  try {
+    const [roads, places] = await Promise.all([
+      api("/api/public/roads/search?q=" + encodeURIComponent(q)).catch(() => []),
+      api("/api/public/geocode?q=" + encodeURIComponent(q) + hintPart).catch(() => []),
+    ]);
+
+    if (!roads.length && !places.length) {
+      drop.innerHTML = `<div style="padding:8px 10px;font-size:.82rem;color:var(--ink-3)">No matches found</div>`;
+      return;
+    }
+    let html = "";
+    if (roads.length) {
+      html += `<div style="padding:4px 10px 2px;font-size:.72rem;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em">Roads</div>`;
+      html += roads.slice(0, 4).map(x =>
+        `<button type="button" class="lm-pick" data-lat="${x.lat}" data-lon="${x.lon}" data-name="${esc(x.name)}"
+          style="display:block;width:100%;text-align:left;padding:7px 12px;border:0;background:none;cursor:pointer;font-size:.88rem;border-bottom:1px solid var(--line)">
+          🛣 ${esc(x.name)}
+        </button>`
+      ).join("");
+    }
+    if (places.length) {
+      html += `<div style="padding:4px 10px 2px;font-size:.72rem;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em">Landmarks &amp; addresses</div>`;
+      html += places.slice(0, 5).map(x => {
+        const distText = pos
+          ? ` <span style="color:var(--ink-3);font-size:.78rem">${Math.round(_hvM(pos.lat, pos.lon, x.lat, x.lon))} m</span>`
+          : "";
+        return `<button type="button" class="lm-pick" data-lat="${x.lat}" data-lon="${x.lon}" data-name="${esc(x.name)}"
+          style="display:block;width:100%;text-align:left;padding:7px 12px;border:0;background:none;cursor:pointer;font-size:.88rem;border-bottom:1px solid var(--line)">
+          📍 ${esc(x.name)}${distText}
+        </button>`;
+      }).join("");
+    }
+    drop.innerHTML = html;
+
+    drop.querySelectorAll(".lm-pick").forEach(btn => {
+      btn.onmousedown = e => e.preventDefault(); // prevent blur before click
+      btn.onclick = () => {
+        const lat = parseFloat(btn.dataset.lat), lon = parseFloat(btn.dataset.lon), name = btn.dataset.name;
+        $("#rn").value = name;
+        $("#rn").dataset.autoFilled = "1";
+        drop.innerHTML = "";
+        // If no pin yet, move the pin to the selected landmark
+        if (!pos) {
+          setPin(lat, lon, null);
+        } else {
+          // Pin already set — just show distance info
+          const distM = _hvM(pos.lat, pos.lon, lat, lon);
+          showLandmarkInfo(pos.lat, pos.lon, name, distM);
+        }
+      };
+      btn.onmouseover = () => { btn.style.background = "var(--paper)"; };
+      btn.onmouseout  = () => { btn.style.background = "none"; };
+    });
+  } catch {}
+}
 $("#ph").onchange = e => {
   const files = [...e.target.files], prev = $("#prev"); prev.innerHTML = "";
   if (files.length > 3) { toast("Choose at most 3 photos", true); e.target.value = ""; return; }
