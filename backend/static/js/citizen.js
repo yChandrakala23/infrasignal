@@ -76,6 +76,8 @@ async function openRoad(id) {
 }
 
 /* ---------- report form ---------- */
+let _landmarkWired = false;
+
 async function initPick() {
   if (pickMap) return;
   const cats = await api("/api/public/categories");
@@ -83,6 +85,9 @@ async function initPick() {
   pickMap = baseMap("pick");
   pickMap.on("click", e => setPin(e.latlng.lat, e.latlng.lng, null));
   api("/api/public/roads").then(g => L.geoJSON(g, { style: { color: "#5b6770", weight: 3, opacity: .55 }, interactive: false }).addTo(pickMap));
+
+  // Wire landmark field here — the DOM element exists now
+  if (!_landmarkWired) { _landmarkWired = true; wireLandmarkField(); }
 }
 
 async function setPin(lat, lon, acc) {
@@ -187,7 +192,8 @@ $("#gpsBtn").onclick = () => {
 };
 
 /* ---------- landmark field: autocomplete + distance check ---------- */
-(function wireLandmarkField() {
+/* landmark wiring — called from initPick() once the report tab is opened */
+function wireLandmarkField() {
   const rnEl = $("#rn");
   if (!rnEl) return;
 
@@ -218,7 +224,7 @@ $("#gpsBtn").onclick = () => {
       drop.innerHTML = "";
     }, 200);
   });
-})();
+}
 
 async function searchLandmark(q, drop) {
   // Run road search + geocoding in parallel, bias toward pin location if set
