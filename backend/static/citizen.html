@@ -21,12 +21,17 @@
 .receipt .code{font:700 1.5rem var(--font-head);letter-spacing:.04em}
 .steps{list-style:none;margin:0;padding:0}.steps li{padding:6px 0 6px 22px;border-left:3px solid var(--citizen);margin-left:6px;position:relative}.steps li::before{content:"";position:absolute;left:-8px;top:12px;width:13px;height:13px;border-radius:50%;background:var(--citizen)}
 section[hidden]{display:none}
-.rcard{margin:10px 0;cursor:pointer}.rcard.sel{box-shadow:0 0 0 2px var(--asphalt)}.rcard:focus-visible{outline:3px solid var(--marking);outline-offset:2px}
+.rcard{margin:10px 0;cursor:pointer;transition:box-shadow .15s}
+.rcard:hover{box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.rcard.sel{box-shadow:0 0 0 2px var(--asphalt)}
+.rcard:focus-visible{outline:3px solid var(--marking);outline-offset:2px}
 .rstats{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0;font-size:1rem}.rstats b{font:700 1.25rem var(--font-head)}
+/* Leaflet route tooltip */
+.route-tooltip{font:700 .88rem var(--font-body);background:var(--asphalt);color:#fff;border:0;border-radius:4px;padding:5px 10px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.route-tooltip::before{display:none}
 /* landmark dropdown */
 #lm-drop button:hover{background:var(--paper)!important}
-#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}
-</style></head>
+#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}</style></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
 <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="plan" aria-selected="false">Plan a route</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>

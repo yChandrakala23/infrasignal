@@ -224,16 +224,59 @@ function clearLines() { planLines.forEach(l => planMap.removeLayer(l)); planLine
 
 function drawRoutes(fit) {
   clearLines();
+
+  // Draw non-selected routes first (so selected renders on top)
   const order = planData.routes.map((_, i) => i).sort((x, y) => (x === planSel) - (y === planSel));
+
   order.forEach(i => {
-    const r = planData.routes[i], on = i === planSel;
+    const r   = planData.routes[i];
+    const on  = i === planSel;
+    const col = ROUTE_COLOR[i];
+
+    // Every route is fully visible — selected is thick + solid, others are
+    // medium weight + slightly transparent but NOT dashed (dashed hides them)
     const l = L.geoJSON(r.geometry, {
-      style: { color: ROUTE_COLOR[i], weight: on ? 8 : 5, opacity: on ? 0.95 : 0.55, dashArray: on ? null : "8 6" }
+      style: {
+        color:       col,
+        weight:      on ? 9 : 6,
+        opacity:     on ? 1.0 : 0.75,
+        dashArray:   null,          // all solid
+        lineCap:     "round",
+        lineJoin:    "round",
+      }
     }).addTo(planMap);
+
+    // Outline effect for the selected route: a wider semi-transparent layer behind
+    if (on) {
+      L.geoJSON(r.geometry, {
+        style: { color: col, weight: 16, opacity: 0.18, dashArray: null, lineCap: "round" },
+        interactive: false,
+      }).addTo(planMap);
+    }
+
     l.on("click", () => selectRoute(i));
-    l.bindTooltip(`Route ${r.id}: ${Math.round(r.duration_min)} min · ${r.distance_km} km · ${r.issues.problem_spots} problem spot(s)`, { sticky: true });
+
+    // Hover: thicken the line and show tooltip
+    l.on("mouseover", function() {
+      if (i !== planSel) this.setStyle({ weight: 9, opacity: 1.0 });
+    });
+    l.on("mouseout", function() {
+      if (i !== planSel) this.setStyle({ weight: 6, opacity: 0.75 });
+    });
+
+    const issueText = r.issues.problem_spots
+      ? `${r.issues.problem_spots} problem spot(s)`
+      : "No reported problems";
+    l.bindTooltip(
+      `<b style="color:${col}">Route ${r.id}</b>` +
+      (r.tags.includes("recommended") ? ' ★' : '') +
+      `<br>${Math.round(r.duration_min)} min · ${r.distance_km} km<br>${issueText}`,
+      { sticky: true, className: "route-tooltip" }
+    );
     planLines.push(l);
   });
+
+  // Problem spots for the selected route
   const sel = planData.routes[planSel];
   sel.issues.worst.forEach(w => {
     const ageText = w.age_days > 0 ? `<br><span class="small muted">Report ${w.age_days} day(s) ago</span>` : "";
@@ -248,6 +291,7 @@ function drawRoutes(fit) {
       (w.sample ? `<br><span class="badge b-sample">SAMPLE</span>` : "")
     );
   });
+
   if (fit) planMap.fitBounds(L.featureGroup(planLines).getBounds().pad(0.15));
 }
 
@@ -284,17 +328,23 @@ function renderCards() {
              ${steps.map(st => `<li>${esc(st.instruction)}</li>`).join("")}
            </ol></details>` : "";
 
-    return `<div class="card rcard${i === planSel ? " sel" : ""}" data-i="${i}" tabindex="0" role="button" aria-pressed="${i === planSel}" style="border-left:6px solid ${ROUTE_COLOR[i]}">
-      <div class="row" style="gap:6px;flex-wrap:wrap"><b>${modeIcon} Route ${esc(r.id)}</b> ${tags}</div>
+    return `<div class="card rcard${i === planSel ? " sel" : ""}" data-i="${i}" tabindex="0" role="button" aria-pressed="${i === planSel}"
+        style="border-left:6px solid ${ROUTE_COLOR[i]};cursor:pointer;transition:box-shadow .15s,transform .1s;${i === planSel ? `box-shadow:0 0 0 2px ${ROUTE_COLOR[i]},0 4px 12px rgba(0,0,0,.18);` : ""}">
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+        <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:${ROUTE_COLOR[i]};color:#fff;font-weight:800;font-size:.9rem;flex-shrink:0">${esc(r.id)}</span>
+        <b style="font-size:1rem">${modeIcon} Route ${esc(r.id)}</b>
+        ${tags}
+        ${i === planSel ? '<span style="margin-left:auto;font-size:.75rem;font-weight:700;color:var(--ink-3)">SELECTED</span>' : ''}
+      </div>
       <div class="rstats">
         <span><b>${Math.round(r.duration_min)}</b> min</span>
         <span><b>${r.distance_km}</b> km</span>
-        <span><b>${s.problem_spots}</b> problem spot${s.problem_spots === 1 ? "" : "s"}${s.reports ? ` <span class="muted small">(${s.reports} report${s.reports === 1 ? "" : "s"})</span>` : ""}</span>
+        <span><b style="color:${s.problem_spots > 0 ? "#b3261e" : "var(--ok)"}">${s.problem_spots}</b> problem spot${s.problem_spots === 1 ? "" : "s"}${s.reports ? ` <span class="muted small">(${s.reports} report${s.reports === 1 ? "" : "s"})</span>` : ""}</span>
       </div>
-      <p class="small" style="margin:4px 0">${esc(r.vs_quickest)}</p>
+      <p class="small" style="margin:4px 0;color:var(--ink-2)">${esc(r.vs_quickest)}</p>
       ${s.problem_spots
         ? `<div class="chips" style="margin:6px 0">${cats}</div>`
-        : `<p class="small muted" style="margin:4px 0">No citizen reports within ${d.buffer_m} m of this route.</p>`}
+        : `<p class="small muted" style="margin:4px 0">✓ No citizen reports within ${d.buffer_m} m of this route.</p>`}
       ${worst}
       ${stepsList}
     </div>`;
@@ -302,6 +352,14 @@ function renderCards() {
 
   box.innerHTML =
     `<div class="notice info" style="margin:10px 0"><b>${esc(d.recommendation)}</b></div>` +
+    `<div style="display:flex;gap:12px;margin:0 0 8px;flex-wrap:wrap">` +
+    d.routes.map((r, i) =>
+      `<span style="display:flex;align-items:center;gap:5px;font-size:.82rem;font-weight:700">
+        <svg width="28" height="10"><line x1="0" y1="5" x2="28" y2="5" stroke="${ROUTE_COLOR[i]}" stroke-width="${i === planSel ? 5 : 3}" stroke-linecap="round"/></svg>
+        Route ${esc(r.id)}${r.tags.includes("recommended") ? " ★" : ""}
+      </span>`
+    ).join("") +
+    `</div>` +
     cards +
     `<ul class="small muted" style="margin:10px 0 0 18px;padding:0">
        ${d.notes.map(n => `<li>${esc(n)}</li>`).join("")}
