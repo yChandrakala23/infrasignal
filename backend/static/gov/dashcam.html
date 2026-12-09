@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InfraSignal: Dashcam Detection Review</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* ── design tokens (mirrors app.css) ── */
+:root{
+  --asphalt:#1e2429;--asphalt-2:#2b333a;--kerb:#d8dde0;--paper:#f4f5f6;--card:#ffffff;
+  --ink:#1b2024;--ink-2:#4a545c;--ink-3:#6b767e;
+  --marking:#f2b705;--official:#1b4f8f;--inferred:#a8610f;--citizen:#0d7a6b;
+  --danger:#b3261e;--ok:#2d7a3e;--line:#cfd5d9;
+  --font-head:"Archivo","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --font-body:"Atkinson Hyperlegible","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:6px;--gutter:16px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#14181b;--card:#1d2328;--ink:#e8ecee;--ink-2:#b4bdc3;--ink-3:#8e999f;
+  --line:#38424a;--kerb:#38424a;--official:#6ea6e8;--inferred:#e0a050;--citizen:#4cc2af;
+  --danger:#ff8a80;--ok:#7fd18e;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--font-body)}
+h1,h2,h3{font-family:var(--font-head);line-height:1.2;margin:0 0 .4em;letter-spacing:-.01em}
+h1{font-size:1.5rem;font-weight:800}h2{font-size:1.1rem;font-weight:700}h3{font-size:.95rem;font-weight:700}
+p{margin:.4em 0}a{color:var(--official)}
+.muted{color:var(--ink-3);font-size:.9rem}.small{font-size:.85rem}
+:focus-visible{outline:3px solid var(--marking);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}
+input,select{padding:7px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);min-height:36px}
+label{display:block;font-weight:700;font-size:.82rem;color:var(--ink-3);margin:0 0 3px}
+
+/* ── top bar ── */
+.topbar{background:var(--asphalt);color:#fff;display:flex;align-items:center;gap:14px;
+  padding:0 var(--gutter);min-height:52px;position:sticky;top:0;z-index:1200}
+.brand{font-family:var(--font-head);font-weight:800;font-size:1.1rem;color:#fff;
+  text-decoration:none;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand i{display:inline-block;width:20px;height:12px;
+  background:repeating-linear-gradient(90deg,var(--marking) 0 7px,transparent 7px 10px);border-radius:1px}
+.topbar .area{font-size:.85rem;color:#c3ccd2;border-left:1px solid #46525b;padding-left:12px}
+.topbar .spacer{flex:1}
+.topbar .user{font-size:.85rem;color:#c3ccd2}
+.btn-sm{display:inline-flex;align-items:center;min-height:30px;padding:4px 11px;
+  border:2px solid var(--asphalt);background:var(--asphalt);color:#fff;
+  border-radius:var(--r);font-weight:700;cursor:pointer;font-size:.82rem}
+.btn-sm.ghost{background:transparent;color:#fff;border-color:#46525b}
+.btn-sm.ghost:hover{border-color:#8ea0ad}
+.btn-sm[disabled]{opacity:.45;cursor:not-allowed}
+
+/* ── disclaimer banner ── */
+.disclaimer{background:#fff4cc;color:#4a3a00;border-bottom:3px solid #ecd36b;
+  padding:8px var(--gutter);font-size:.88rem;text-align:center;font-weight:700}
+@media (prefers-color-scheme:dark){.disclaimer{background:#3a3210;color:#f1e3a1;border-color:#5b4d12}}
+
+/* ── filter bar ── */
+.filterbar{background:var(--card);border-bottom:1px solid var(--line);
+  padding:10px var(--gutter);display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.filterbar .fg{display:flex;flex-direction:column;gap:3px}
+.filterbar .fg.wide{min-width:160px}
+.filterbar select,.filterbar input[type=date]{min-width:130px;width:auto}
+.filterbar input[type=range]{width:120px;padding:0;border:0;background:none;min-height:auto}
+.filterbar .conf-val{font-size:.82rem;font-weight:700;color:var(--ink-2);min-width:28px}
+.btn-primary{display:inline-flex;align-items:center;min-height:36px;padding:5px 14px;
+  border:2px solid var(--marking);background:var(--marking);color:#1b1500;
+  border-radius:var(--r);font-weight:700;cursor:pointer}
+.btn-primary:hover{filter:brightness(.95)}
+.btn-reset{display:inline-flex;align-items:center;min-height:36px;padding:5px 14px;
+  border:2px solid var(--line);background:var(--card);color:var(--ink-2);
+  border-radius:var(--r);font-weight:700;cursor:pointer}
+.btn-reset:hover{border-color:var(--ink-2)}
+
+/* ── two-panel layout ── */
+.panels{display:grid;grid-template-columns:380px 1fr;min-height:calc(100vh - 52px - 38px - 72px)}
+@media (max-width:900px){.panels{grid-template-columns:1fr;min-height:auto}}
+
+/* ── detection list panel ── */
+.det-panel{border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--card)}
+.det-header{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.det-header h2{margin:0;font-size:.95rem}
+.det-list{overflow-y:auto;flex:1}
+.det-item{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;
+  transition:background .12s}
+.det-item:hover{background:color-mix(in srgb,var(--marking) 8%,transparent)}
+.det-item.active{background:color-mix(in srgb,var(--official) 10%,transparent);
+  border-left:4px solid var(--official)}
+.det-item.active:not(.active){border-left:4px solid transparent}
+
+/* badges */
+.badge{display:inline-block;padding:1px 7px;font-size:.75rem;font-weight:700;
+  border-radius:3px;border:2px solid currentColor;white-space:nowrap;line-height:1.5;vertical-align:middle}
+.b-unverified{color:#8a6d00;background:#fff8df;border-color:#e0b400}
+.b-confirmed{color:var(--ok);background:#edf9ef;border-color:var(--ok)}
+.b-rejected{color:var(--ink-3);background:var(--paper);border-color:var(--kerb)}
+.b-demo{color:#7a3800;background:#ffeedd;border-color:#e08030}
+
+/* detection item inner layout */
+.det-badges{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px}
+.det-title{font-weight:700;font-size:.92rem;margin-bottom:2px}
+.det-meta{font-size:.82rem;color:var(--ink-3);margin-bottom:6px}
+.det-ai-label{font-size:.78rem;color:var(--inferred);font-style:italic;margin-bottom:5px}
+.det-thumb{width:100%;max-width:200px;height:100px;object-fit:cover;
+  border-radius:4px;border:1px solid var(--line);display:block;margin-bottom:6px}
+.det-no-img{font-size:.78rem;color:var(--ink-3);margin-bottom:6px;padding:6px 10px;
+  background:var(--paper);border:1px dashed var(--line);border-radius:4px;text-align:center;max-width:200px}
+.det-report-link{font-size:.82rem;margin-bottom:6px}
+.det-actions{display:flex;gap:7px;margin-top:4px}
+.btn-confirm{min-height:30px;padding:3px 12px;border:2px solid var(--ok);
+  background:var(--ok);color:#fff;border-radius:var(--r);font-weight:700;cursor:pointer;font-size:.82rem}
+.btn-confirm:hover{filter:brightness(.9)}
+.btn-reject{min-height:30px;padding:3px 12px;border:2px solid var(--danger);
+  background:var(--danger);color:#fff;border-radius:var(--r);font-weight:700;cursor:pointer;font-size:.82rem}
+.btn-reject:hover{filter:brightness(.9)}
+
+/* ── map panel ── */
+.map-panel{position:relative}
+#map{width:100%;height:100%;min-height:500px}
+@media (max-width:900px){#map{height:400px}}
+
+/* ── empty / loading states ── */
+.state-msg{padding:36px 20px;text-align:center;color:var(--ink-3)}
+.state-msg b{display:block;font-size:1.1rem;margin-bottom:6px}
+
+/* ── toast ── */
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
+  background:var(--asphalt);color:#fff;padding:10px 18px;border-radius:var(--r);
+  z-index:1400;border-left:6px solid var(--marking);max-width:90vw;font-size:.9rem}
+.toast.err{border-left-color:#ff6b61}
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<header class="topbar">
+  <a class="brand" href="/gov"><i></i>InfraSignal</a>
+  <span class="area">Dashcam Detection Review</span>
+  <span class="spacer"></span>
+  <span class="user" id="user-label"></span>
+  <button class="btn-sm ghost" id="btn-signout">Sign out</button>
+</header>
+
+<!-- ── Disclaimer banner ── -->
+<div class="disclaimer" role="note">
+  ⚠ AI-suggested detections are UNVERIFIED. Confirmation does not constitute proof of negligence or incomplete work.
+</div>
+
+<!-- ── Filter bar ── -->
+<div class="filterbar" role="search" aria-label="Detection filters">
+  <div class="fg">
+    <label for="f-status">Status</label>
+    <select id="f-status">
+      <option value="">All</option>
+      <option value="unverified">Unverified</option>
+      <option value="confirmed">Confirmed</option>
+      <option value="rejected">Rejected</option>
+    </select>
+  </div>
+  <div class="fg">
+    <label for="f-date-from">Date from</label>
+    <input type="date" id="f-date-from">
+  </div>
+  <div class="fg">
+    <label for="f-date-to">Date to</label>
+    <input type="date" id="f-date-to">
+  </div>
+  <div class="fg">
+    <label for="f-confidence">Min confidence: <span class="conf-val" id="conf-display">0%</span></label>
+    <input type="range" id="f-confidence" min="0" max="1" step="0.05" value="0">
+  </div>
+  <div class="fg">
+    <label for="f-matched">Matched</label>
+    <select id="f-matched">
+      <option value="">All</option>
+      <option value="false">New issues only</option>
+      <option value="true">Matched to report</option>
+    </select>
+  </div>
+  <button class="btn-primary" id="btn-apply">Apply Filters</button>
+  <button class="btn-reset" id="btn-reset">Reset</button>
+</div>
+
+<!-- ── Two-panel layout ── -->
+<div class="panels">
+  <!-- Left: detection list -->
+  <section class="det-panel" aria-label="Detection list">
+    <div class="det-header">
+      <h2 id="list-heading">Detections</h2>
+    </div>
+    <div class="det-list" id="det-list">
+      <div class="state-msg"><b>Loading…</b></div>
+    </div>
+  </section>
+
+  <!-- Right: Leaflet map -->
+  <section class="map-panel" aria-label="Detection map">
+    <div id="map"></div>
+  </section>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ── Helpers ── */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+const CLASS_LABEL = {
+  D00: "Longitudinal crack", D10: "Transverse crack",
+  D20: "Alligator crack",    D40: "Pothole"
+};
+
+function fmtConfidence(v) { return Math.round(v * 100) + "%"; }
+
+function fmtDateTime(iso) {
+  if (!iso) return "–";
+  // append Z if no timezone info so browsers parse as UTC
+  const s = iso.endsWith && !/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso + "Z" : iso;
+  return new Date(s).toLocaleString("en-IN", {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit"
+  });
+}
+
+function toast(msg, err) {
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : "");
+  t.setAttribute("role", "status");
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), err ? 6000 : 3000);
+}
+
+function getToken() { return localStorage.getItem("token"); }
+
+async function apiFetch(path, opts = {}) {
+  const token = getToken();
+  const headers = { ...(opts.headers || {}) };
+  if (token) headers.Authorization = "Bearer " + token;
+  let body = opts.body;
+  if (opts.json) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.json);
+  }
+  const r = await fetch(path, {
+    method: opts.method || (body ? "POST" : "GET"),
+    headers, body
+  });
+  if (r.status === 401) {
+    // Not logged in — send back to gov portal
+    window.location.href = "/gov";
+    throw new Error("Not authenticated");
+  }
+  const ct = r.headers.get("content-type") || "";
+  const data = ct.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) {
+    const msg = (data && data.detail && typeof data.detail === "string")
+      ? data.detail : "Request failed (" + r.status + ")";
+    throw new Error(msg);
+  }
+  return data;
+}
+
+/* ── Auth check: redirect to /gov if no token ── */
+(function checkAuth() {
+  const token = getToken();
+  if (!token) { window.location.href = "/gov"; }
+})();
+
+/* ── State ── */
+let detections = [];
+let markers = {};   // id → Leaflet marker
+let map = null;
+let activeId = null;
+
+/* ── Map init ── */
+function initMap() {
+  map = L.map("map").setView([12.97, 77.59], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors",
+    maxZoom: 19
+  }).addTo(map);
+}
+
+function markerColor(status) {
+  if (status === "confirmed") return "#2d7a3e";
+  if (status === "rejected")  return "#8e999f";
+  return "#f2b705"; // unverified
+}
+
+function makeCircleMarker(det) {
+  const color = markerColor(det.status);
+  const m = L.circleMarker([det.lat, det.lon], {
+    radius: 8,
+    color: color,
+    fillColor: color,
+    fillOpacity: 0.75,
+    weight: 2
+  });
+  m.bindTooltip(
+    `<b>${esc(CLASS_LABEL[det.damage_class] || det.damage_class)}</b><br>` +
+    fmtConfidence(det.confidence) + " · " + esc(det.status)
+  );
+  m.on("click", () => activateItem(det.id));
+  return m;
+}
+
+function rebuildMarkers() {
+  // Remove old markers
+  Object.values(markers).forEach(m => m.remove());
+  markers = {};
+  detections.forEach(det => {
+    if (det.lat == null || det.lon == null) return;
+    const m = makeCircleMarker(det);
+    m.addTo(map);
+    markers[det.id] = m;
+  });
+}
+
+function activateItem(id) {
+  activeId = id;
+  // Highlight list item
+  document.querySelectorAll(".det-item").forEach(el => {
+    el.classList.toggle("active", el.dataset.id === String(id));
+  });
+  // Scroll list item into view
+  const el = document.querySelector(`.det-item[data-id="${id}"]`);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  // Pan map to marker
+  const m = markers[id];
+  if (m) map.panTo(m.getLatLng());
+}
+
+/* ── Render list ── */
+function statusBadge(status) {
+  const map = {
+    unverified: ["b-unverified", "UNVERIFIED"],
+    confirmed:  ["b-confirmed",  "CONFIRMED"],
+    rejected:   ["b-rejected",   "REJECTED"],
+  };
+  const [cls, lbl] = map[status] || ["b-rejected", esc(status).toUpperCase()];
+  return `<span class="badge ${cls}">${lbl}</span>`;
+}
+
+function renderDetItem(det) {
+  const isUnverified = det.status === "unverified";
+  const classLabel = CLASS_LABEL[det.damage_class] || det.damage_class;
+
+  const demoBadge = det.is_demo
+    ? `<span class="badge b-demo">DEMO/SYNTHETIC</span>` : "";
+
+  const aiLabel = isUnverified
+    ? `<div class="det-ai-label">AI-suggested, unverified</div>` : "";
+
+  const thumb = det.crop_url
+    ? `<img class="det-thumb" src="${esc(det.crop_url)}" alt="Frame crop" loading="lazy">`
+    : `<div class="det-no-img">No image</div>`;
+
+  const reportLink = det.matched_report_id
+    ? `<div class="det-report-link"><a href="/gov#reports">View matched report #${esc(String(det.matched_report_id))}</a></div>`
+    : "";
+
+  const actions = isUnverified ? `
+    <div class="det-actions">
+      <button class="btn-confirm" data-action="confirm" data-id="${det.id}">Confirm</button>
+      <button class="btn-reject"  data-action="reject"  data-id="${det.id}">Reject</button>
+    </div>` : "";
+
+  return `
+    <div class="det-item" data-id="${det.id}" role="button" tabindex="0"
+         aria-label="${esc(classLabel)}, ${fmtConfidence(det.confidence)}, ${esc(det.status)}">
+      <div class="det-badges">${statusBadge(det.status)}${demoBadge}</div>
+      ${aiLabel}
+      <div class="det-title">${esc(classLabel)}</div>
+      <div class="det-meta">${fmtConfidence(det.confidence)} confidence · ${esc(fmtDateTime(det.frame_timestamp))}</div>
+      ${thumb}
+      ${reportLink}
+      ${actions}
+    </div>`;
+}
+
+function renderList() {
+  const listEl = $("#det-list");
+  if (!detections.length) {
+    listEl.innerHTML = `<div class="state-msg"><b>No detections found</b>Try adjusting the filters.</div>`;
+    return;
+  }
+  listEl.innerHTML = detections.map(renderDetItem).join("");
+  $("#list-heading").textContent = `Detections (${detections.length})`;
+
+  // Click to activate
+  listEl.querySelectorAll(".det-item").forEach(el => {
+    el.addEventListener("click", e => {
+      // Ignore if the click was on a button
+      if (e.target.closest("button")) return;
+      activateItem(Number(el.dataset.id));
+    });
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") activateItem(Number(el.dataset.id));
+    });
+  });
+
+  // Confirm / Reject buttons
+  listEl.querySelectorAll("[data-action]").forEach(btn => {
+    btn.addEventListener("click", e => {
+      e.stopPropagation();
+      reviewDetection(Number(btn.dataset.id), btn.dataset.action);
+    });
+  });
+}
+
+/* ── Review action ── */
+async function reviewDetection(id, action) {
+  try {
+    await apiFetch(`/api/gov/dashcam/detections/${id}/review`, {
+      method: "PATCH",
+      json: { action }
+    });
+    // Update in-place
+    const idx = detections.findIndex(d => d.id === id);
+    if (idx >= 0) {
+      detections[idx].status = action === "confirm" ? "confirmed" : "rejected";
+      renderList();
+      rebuildMarkers();
+      if (activeId === id) activateItem(id);
+    }
+    toast(action === "confirm" ? "Detection confirmed." : "Detection rejected.");
+  } catch (err) {
+    if (err.message.includes("409") || err.message.toLowerCase().includes("already")) {
+      toast("This detection has already been reviewed.", true);
+    } else {
+      toast(err.message, true);
+    }
+  }
+}
+
+/* ── Build query string from filters ── */
+function filterParams() {
+  const p = new URLSearchParams({ page_size: "200" });
+  const status    = $("#f-status").value;
+  const dateFrom  = $("#f-date-from").value;
+  const dateTo    = $("#f-date-to").value;
+  const minConf   = parseFloat($("#f-confidence").value);
+  const matched   = $("#f-matched").value;
+
+  if (status)             p.set("status", status);
+  if (dateFrom)           p.set("date_from", dateFrom);
+  if (dateTo)             p.set("date_to", dateTo);
+  if (minConf > 0)        p.set("min_confidence", String(minConf));
+  if (matched === "true") p.set("matched", "true");
+  if (matched === "false") p.set("matched", "false");
+  return p.toString();
+}
+
+/* ── Fetch and render ── */
+async function loadDetections() {
+  $("#det-list").innerHTML = `<div class="state-msg"><b>Loading…</b></div>`;
+  try {
+    const qs = filterParams();
+    const data = await apiFetch(`/api/gov/dashcam/detections?${qs}`);
+    detections = Array.isArray(data) ? data : (data.items || data.detections || []);
+    renderList();
+    rebuildMarkers();
+  } catch (err) {
+    if (err.message === "Not authenticated") return;
+    $("#det-list").innerHTML =
+      `<div class="state-msg"><b>Failed to load</b>${esc(err.message)}</div>`;
+    toast(err.message, true);
+  }
+}
+
+/* ── Filter controls ── */
+$("#f-confidence").addEventListener("input", () => {
+  const v = parseFloat($("#f-confidence").value);
+  $("#conf-display").textContent = fmtConfidence(v);
+});
+
+$("#btn-apply").addEventListener("click", () => loadDetections());
+
+$("#btn-reset").addEventListener("click", () => {
+  $("#f-status").value = "";
+  $("#f-date-from").value = "";
+  $("#f-date-to").value = "";
+  $("#f-confidence").value = "0";
+  $("#conf-display").textContent = "0%";
+  $("#f-matched").value = "";
+  loadDetections();
+});
+
+/* ── Sign out ── */
+$("#btn-signout").addEventListener("click", () => {
+  localStorage.removeItem("token");
+  window.location.href = "/gov";
+});
+
+/* ── Populate user label from stored auth ── */
+(function populateUser() {
+  try {
+    // common.js stores auth in sessionStorage under a path-specific key;
+    // try both sessionStorage and localStorage
+    let auth = null;
+    for (const store of [sessionStorage, localStorage]) {
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (k && k.startsWith("is_auth_")) {
+          try { auth = JSON.parse(store.getItem(k)); } catch {}
+          if (auth) break;
+        }
+      }
+      if (auth) break;
+    }
+    if (auth && auth.email) {
+      $("#user-label").textContent = auth.email;
+    }
+  } catch {}
+})();
+
+/* ── Kick off ── */
+initMap();
+loadDetections();
+</script>
+</body>
+</html>

@@ -1,0 +1,453 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Add Alembic migration 0006 for dashcam tables": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792373082
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792693611
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792781503
+      }
+    ],
+    "2. Add SQLAlchemy ORM models for DashcamSession and DashcamDetection": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792373470
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792785159
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792846198
+      }
+    ],
+    "3. Implement GPS module — parsing and interpolation": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792376055
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792849427
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793249129
+      }
+    ],
+    "4. Implement GPS module — serializers (round-trip)": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792376421
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793253543
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793584924
+      }
+    ],
+    "5. Implement detection engine — lazy model load and frame extraction": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792376706
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793589601
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793708747
+      }
+    ],
+    "6. Implement detection engine — inference and crop saving": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792376985
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793718121
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793884546
+      }
+    ],
+    "7. Implement pipeline orchestrator — deduplication and report matching": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792377188
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793894718
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796794718953
+      }
+    ],
+    "8. Implement pipeline orchestrator — full pipeline and session lifecycle": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792377481
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796794722642
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796794840525
+      }
+    ],
+    "9. Implement API router — upload and session creation": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792377664
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796796061883
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796797314788
+      }
+    ],
+    "10. Implement API router — list, review, and stats endpoints": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792377894
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796797323647
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796798716305
+      }
+    ],
+    "11. Wire dashcam router into main.py": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792378064
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796798720457
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796798754800
+      }
+    ],
+    "12. Checkpoint — existing tests and new smoke test": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792378220
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796798758866
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796801141863
+      }
+    ],
+    "13. Implement frontend detection review page": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792378470
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796801146115
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802895780
+      }
+    ],
+    "14. Add dependencies file and environment variable documentation": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792378630
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796801150750
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802899527
+      }
+    ],
+    "15.1 Write unit tests for GPS parsing edge cases": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792378784
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793593222
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793714898
+      }
+    ],
+    "16.1 Write unit tests for pipeline example cases": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792378934
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796801154566
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802903198
+      }
+    ],
+    "17.1 Write authentication and authorization tests": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792379085
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796801158054
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802907345
+      }
+    ],
+    "17.2 Write upload and model-missing tests": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792379238
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796801161720
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802911121
+      }
+    ],
+    "17.3 Write review endpoint and status transition tests": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792380386
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802915003
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803256386
+      }
+    ],
+    "18. Checkpoint — full test suite": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792380768
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803260363
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803292856
+      }
+    ],
+    "19.1 Create dataset preparation script": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792381050
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803297554
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796804708556
+      }
+    ],
+    "19.2 Create training script with checkpoint resume": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792381327
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803301866
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796804712297
+      }
+    ],
+    "19.3 Create evaluation script": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792381561
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803306091
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796804716129
+      }
+    ],
+    "20. Write documentation": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792381766
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803310022
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796804720078
+      }
+    ],
+    "21. Final checkpoint — full suite and integration": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796792381976
+      },
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796804724090
+      }
+    ],
+    "15. Write tests for the GPS module": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796793715048
+      }
+    ],
+    "16. Write tests for the pipeline logic": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796802903430
+      }
+    ],
+    "17. Write API-level tests": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796803256581
+      }
+    ],
+    "19. Create training scripts": [
+      {
+        "executionId": "b003ddf8-79bc-48d6-9ae2-badd3fabd03d",
+        "chatSessionId": "sess_3c7fb0fd-72df-4d23-9e74-ab24fadccaff",
+        "timestamp": 1796804716267
+      }
+    ]
+  }
+}

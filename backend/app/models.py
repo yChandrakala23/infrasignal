@@ -677,3 +677,47 @@ class WebRecord(Base):
     last_seen_at = Column(DateTime)
     run_id = Column(Integer, ForeignKey("collection_runs.id"))
     __table_args__ = (UniqueConstraint("row_hash", name="uq_web_records_row_hash"),)
+
+
+# --------------------------------------------------------------------------- dashcam
+
+class DashcamSession(Base):
+    __tablename__ = "dashcam_sessions"
+    id              = Column(Integer, primary_key=True)
+    uploaded_by     = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at      = Column(DateTime, default=now)
+    status          = Column(String(20), default="queued", index=True)
+    # queued | processing | done | failed
+    is_demo         = Column(Boolean, default=False)
+    track_format    = Column(String(10))          # gpx | csv | exif
+    video_filename  = Column(String(300))
+    frame_count     = Column(Integer)
+    detection_count = Column(Integer)
+    error_message   = Column(Text)
+    stored_path     = Column(String(500))
+
+
+class DashcamDetection(Base):
+    __tablename__ = "dashcam_detections"
+    id              = Column(Integer, primary_key=True)
+    source_id       = Column(Integer, ForeignKey("dashcam_sessions.id"), nullable=False, index=True)
+    frame_timestamp = Column(DateTime, nullable=False, index=True)
+    lat             = Column(Float, nullable=False)
+    lon             = Column(Float, nullable=False)
+    damage_class    = Column(String(4), nullable=False, index=True)
+    # D00 | D10 | D20 | D40
+    confidence      = Column(Float, nullable=False)
+    bbox            = Column(JSON, nullable=False)
+    # [x1, y1, x2, y2] normalized 0-1
+    frame_crop_path = Column(String(500))
+    model_version   = Column(String(80), nullable=False)
+    is_demo         = Column(Boolean, default=False, nullable=False)
+    status          = Column(String(20), default="unverified", nullable=False, index=True)
+    # unverified | confirmed | rejected
+    reviewed_by     = Column(Integer, ForeignKey("users.id"))
+    reviewed_at     = Column(DateTime)
+    matched_report_id = Column(Integer, ForeignKey("reports.id"), index=True)
+    __table_args__  = (
+        Index("ix_dashcam_det_latlon", "lat", "lon"),
+        Index("ix_dashcam_det_status_ts", "status", "frame_timestamp"),
+    )
