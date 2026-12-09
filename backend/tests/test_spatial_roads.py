@@ -33,10 +33,27 @@ def test_road_profile_separates_official_inferred_and_citizen(client, seeded):
 
 
 def test_road_with_no_record_says_so_without_claiming_nothing_happened(client, seeded):
+    # Cunningham Road has no corresponding work order in the bundled sample
+    # dataset. 100 Feet Road Indiranagar is deliberately NOT used here because
+    # sample_work_orders_243.csv contains a work order explicitly naming it.
+    db = SessionLocal()
+    r = db.query(m.Road).filter(m.Road.name == "Cunningham Road").first()
+    assert r is not None
+    p = client.get(f"/api/public/roads/{r.id}").json()
+    assert p["government_records"] == []
+    assert "does not mean no work was done" in p["government_records_note"]
+
+
+def test_100_feet_road_shows_its_explicit_sample_work_order(client, seeded):
+    # The bundled sample dataset contains SAMPLE/J/2526/007 for this road.
     db = SessionLocal()
     r = db.query(m.Road).filter(m.Road.name == "100 Feet Road Indiranagar").first()
+    assert r is not None
     p = client.get(f"/api/public/roads/{r.id}").json()
-    assert p["government_records"] == [] and "does not mean no work was done" in p["government_records_note"]
+    assert any(
+        w["sample"] and "100 Feet Road Indiranagar" in (w["description"] or "")
+        for w in p["government_records"]
+    )
 
 
 def test_report_gets_ward_road_and_unmatched_stays_kept(client, seeded):

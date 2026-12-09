@@ -172,6 +172,73 @@ def public_cluster(cid: int, db: Session = Depends(get_db)):
             "related_roadworks": _verified_links(db, c.id)}
 
 
+@router.get("/api/public/external-issues/summary")
+def external_issue_summary(db: Session = Depends(get_db)):
+    """Counts of historical public datasets, separate from InfraSignal-submitted reports."""
+    rows = db.query(m.ExternalIssue.source, func.count(m.ExternalIssue.id)).group_by(m.ExternalIssue.source).all()
+    by_source = {source: count for source, count in rows}
+    categories = db.query(m.ExternalIssue.source, m.ExternalIssue.category, func.count(m.ExternalIssue.id)) \
+        .group_by(m.ExternalIssue.source, m.ExternalIssue.category).all()
+    return {
+        "total": sum(by_source.values()),
+        "by_source": by_source,
+        "by_category": [
+            {"source": source, "category": category or "Unspecified", "count": count}
+            for source, category, count in categories
+        ],
+        "note": "Historical records from external public datasets; not new InfraSignal submissions.",
+    }
+
+
+@router.get("/api/public/external-issues/map")
+def external_issue_map(
+    bbox: str = Query("", description="west,south,east,north"),
+    limit: int = Query(20000, ge=1, le=25000),
+    db: Session = Depends(get_db),
+):
+    """Geolocated Fix My Street records for the current map view; no personal fields are returned."""
+    try:
+        west, south, east, north = [float(x) for x in bbox.split(",")] if bbox else (BBOX[2], BBOX[0], BBOX[3], BBOX[1])
+    except ValueError:
+        raise HTTPException(422, "bbox must be west,south,east,north")
+    if not (-180 <= west <= 180 and -180 <= east <= 180 and -90 <= south <= 90 and -90 <= north <= 90):
+        raise HTTPException(422, "Invalid map bounds")
+    rows = db.query(m.ExternalIssue).filter(
+        m.ExternalIssue.source == "fix_my_street",
+        m.ExternalIssue.lat.isnot(None), m.ExternalIssue.lon.isnot(None),
+        m.ExternalIssue.lon >= west, m.ExternalIssue.lon <= east,
+        m.ExternalIssue.lat >= south, m.ExternalIssue.lat <= north,
+    ).order_by(m.ExternalIssue.occurred_at.desc().nullslast()).limit(limit).all()
+    return {
+        "type": "FeatureCollection",
+        "features": [{
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [x.lon, x.lat]},
+            "properties": {
+                "source": x.source, "external_id": x.external_id,
+                "category": x.category, "subcategory": x.subcategory,
+                "date": x.occurred_at, "date_raw": x.source_date_raw,
+                "ward": x.ward_name, "status": x.status, "location": x.location_text,
+                "historical": True,
+            },
+        } for x in rows],
+        "returned": len(rows), "limit": limit,
+        "note": "Historical BBMP Fix My Street records; not live reports.",
+    }
+
+
+@router.get("/api/public/external-issues/wards")
+def external_issue_ward_summary(db: Session = Depends(get_db)):
+    """Ward-level Sahaaya counts. The source has no coordinates, so these are not plotted as point locations."""
+    rows = db.query(m.ExternalIssue.ward_name, func.count(m.ExternalIssue.id)) \
+        .filter(m.ExternalIssue.source == "sahaaya", m.ExternalIssue.ward_name.isnot(None)) \
+        .group_by(m.ExternalIssue.ward_name).order_by(func.count(m.ExternalIssue.id).desc()).all()
+    return {
+        "wards": [{"ward_name": name, "count": count} for name, count in rows],
+        "note": "Historical Sahaaya grievances are ward-level records; no coordinates are inferred.",
+    }
+
+
 _ward_geo_cache = {}
 
 
@@ -305,5 +372,8 @@ def stats(db: Session = Depends(get_db)):
             "clusters": q(func.count(m.Cluster.id)).filter(m.Cluster.status.notin_(["rejected", "dissolved"])).scalar(),
             "roads": q(func.count(m.Road.id)).scalar(), "wards": q(func.count(m.Ward.id)).filter(m.Ward.regime == spatial.primary_regime(db)).scalar(),
             "roadworks_on_record": q(func.count(m.Roadwork.id)).filter(scope.visible_works()).scalar(),
+            "external_issues": q(func.count(m.ExternalIssue.id)).scalar(),
+            "fix_my_street_records": q(func.count(m.ExternalIssue.id)).filter(m.ExternalIssue.source == "fix_my_street").scalar(),
+            "sahaaya_grievances": q(func.count(m.ExternalIssue.id)).filter(m.ExternalIssue.source == "sahaaya").scalar(),
             "by_category": dict(q(m.Report.category, func.count(m.Report.id)).filter(m.Report.is_duplicate.is_(False)).group_by(m.Report.category)),
             "ward_regime": spatial.primary_regime(db)}

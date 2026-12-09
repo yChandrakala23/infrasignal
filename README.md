@@ -210,3 +210,11 @@ applied automatically on start.
 Citizen contact details are visible only to the admin role; photos are private (EXIF removed, fetched only with a staff login); tracking
 needs the reference and the private code; submissions are rate-limited; user text is escaped on output; secrets live only in `.env`,
 which is not committed. This has not had a security review or load test: do not deploy it publicly as it is.
+
+
+## Real historical citizen-issue datasets (Person 2)
+
+The `backend/data/external/` folder contains the downloaded OpenStreetMap road extract,
+BBMP Fix My Street KML and BBMP Sahaaya grievance snapshot. They are imported separately
+from InfraSignal's own citizen submissions. See `backend/data/external/SOURCES.md` for
+attribution, limitations, privacy handling and exact import commands.
