@@ -105,7 +105,8 @@ section[hidden]{display:none}
   <form id="f" novalidate>
    <label for="cat">What is the problem?</label><select id="cat" name="category" required></select>
    <label for="desc">What do you see? <span class="hint">(optional, up to 1000 characters)</span></label><textarea id="desc" name="description" rows="3" maxlength="1000"></textarea>
-   <label for="rn">Road or landmark <span class="hint">(optional)</span></label><input id="rn" name="road_name" maxlength="200" placeholder="e.g. 80 Feet Road near the bus stop">
+   <label for="rn">Road or landmark <span class="hint">(optional — type to search, or tap the map to auto-fill)</span></label>
+   <input id="rn" name="road_name" maxlength="200" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off">
    <label for="ph">Photos <span class="hint">(up to 3, each under 5 MB; location data inside photos is removed)</span></label><input id="ph" type="file" accept="image/*" multiple capture="environment">
    <div class="photo-prev" id="prev"></div>
    <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label><input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
