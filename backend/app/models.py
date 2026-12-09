@@ -573,6 +573,37 @@ class ReportStatus(Base):
     at = Column(DateTime, default=now)
 
 
+class ExternalIssue(Base):
+    """Historical public complaints from external government datasets.
+
+    Kept separate from Report: these were not submitted through InfraSignal and
+    must never receive InfraSignal tracking tokens or be represented as new reports.
+    Personal staff/contact fields from source datasets are deliberately not stored.
+    """
+    __tablename__ = "external_issues"
+    id = Column(Integer, primary_key=True)
+    source = Column(String(40), nullable=False, index=True)  # fix_my_street, sahaaya
+    external_id = Column(String(100), nullable=False)
+    category = Column(String(160), index=True)
+    subcategory = Column(String(200))
+    occurred_at = Column(DateTime, index=True)
+    source_date_raw = Column(String(80))
+    ward_name = Column(String(200), index=True)
+    status = Column(String(100), index=True)
+    mode = Column(String(120))
+    location_text = Column(String(500))
+    lat = Column(Float, index=True)
+    lon = Column(Float, index=True)
+    source_url = Column(String(1000))
+    created_at = Column(DateTime, default=now)
+    __table_args__ = (
+        UniqueConstraint("source", "external_id", name="uq_external_issues_source_id"),
+        Index("ix_external_issues_latlon", "lat", "lon"),
+    )
+
+
+
+
 # --------------------------------------------------------------------------- alerts
 class Alert(Base):
     __tablename__ = "alerts"

@@ -42,10 +42,11 @@ section[hidden]{display:none}
    <div id="rprofile"></div>
    <h4 style="margin-top:16px">Map key</h4>
    <div class="legend" style="flex-direction:column;gap:4px">
-    <span style="color:#5b6770">Road, no reports</span><span style="color:#c4781a">Road with 1–2 reports</span><span style="color:#b3261e">Road with 3 or more reports</span></div>
-   <p class="small muted" style="margin-top:8px">Large circles are groups of similar reports close together. Small dots are single reports. Reports are submitted by citizens and are not confirmed faults.</p>
+    <span style="color:#5b6770">Road, no reports</span><span style="color:#c4781a">Road with 1–2 reports</span><span style="color:#b3261e">Road with 3 or more reports</span><span style="color:#6b4c9a">Purple dots: historical BBMP Fix My Street locations</span></div>
+   <p class="small muted" style="margin-top:8px">Large circles are groups of similar InfraSignal citizen reports. Small teal dots are individual InfraSignal reports. Purple dots are historical BBMP Fix My Street records from 2022, not live submissions. Ward-level Sahaaya grievances are counted separately and are not assigned invented map coordinates.</p>
    <label class="row" style="font-weight:400"><input type="checkbox" id="wardsOn" style="width:auto;min-height:0"> Show ward boundaries</label>
    <p class="small muted" id="mapnote"></p>
+   <div id="externalSummary" class="small" aria-live="polite"></div>
   </div>
   <div id="pub" class="map" aria-label="Map of reported road problems"></div>
  </div>

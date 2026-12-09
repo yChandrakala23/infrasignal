@@ -99,3 +99,33 @@ def test_matching_metrics_floor(client, seeded):
     r = eval_matching(SessionLocal())
     assert r["document_to_work"]["precision"] == 1.0 and r["tender_to_work"]["precision"] == 1.0 and r["work_to_road"]["precision"] == 1.0
     assert r["document_to_work"]["fuzzy_only_auto_links"] == 0
+
+
+# Regression tests for BBMP roadwork location evidence.
+from types import SimpleNamespace
+from app.matching import _roadwork_road_name_candidates
+
+
+def test_roadwork_matching_uses_dedicated_road_name():
+    work = SimpleNamespace(road_name_extracted="Hosur Rd", location_text=None, description=None)
+    candidates = _roadwork_road_name_candidates(work, {"hosur road"})
+    hosur = next(item for item in candidates if item["name"] == "hosur road")
+    assert "road_name_extracted" in hosur["sources"]
+
+
+def test_roadwork_matching_uses_location_and_description():
+    work = SimpleNamespace(road_name_extracted=None, location_text="Near Hosur Road, Bengaluru",
+                           description="Asphalting of Hosur Road")
+    candidates = _roadwork_road_name_candidates(work, {"hosur road"})
+    hosur = next(item for item in candidates if item["name"] == "hosur road")
+    assert "location_text" in hosur["sources"]
+    assert "description" in hosur["sources"]
+
+
+def test_roadwork_matching_does_not_duplicate_same_road():
+    work = SimpleNamespace(road_name_extracted="Hosur Road", location_text="Near Hosur Road",
+                           description="Asphalting of Hosur Road")
+    candidates = _roadwork_road_name_candidates(work, {"hosur road"})
+    hosur = [item for item in candidates if item["name"] == "hosur road"]
+    assert len(hosur) == 1
+    assert set(hosur[0]["sources"]) == {"road_name_extracted", "location_text", "description"}

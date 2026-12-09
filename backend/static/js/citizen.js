@@ -1,4 +1,4 @@
-let pubMap, pickMap, pin, pos = null, roadLayer, clusterLayer, wardLayer, hi;
+let pubMap, pickMap, pin, pos = null, roadLayer, clusterLayer, externalLayer, wardLayer, hi, externalReq = 0;
 const tabs = $$(".tabs button");
 function show(t) {
   tabs.forEach(b => b.setAttribute("aria-selected", b.dataset.t === t));
@@ -13,9 +13,9 @@ const roadColor = n => n >= 3 ? "#b3261e" : n >= 1 ? "#c4781a" : "#5b6770";
 async function initPub() {
   if (pubMap) return;
   pubMap = baseMap("pub");
-  roadLayer = L.layerGroup().addTo(pubMap); clusterLayer = L.layerGroup().addTo(pubMap);
-  pubMap.on("moveend", loadRoads);
-  await Promise.all([loadRoads(), loadReports(), stats()]);
+  roadLayer = L.layerGroup().addTo(pubMap); clusterLayer = L.layerGroup().addTo(pubMap); externalLayer = L.layerGroup().addTo(pubMap);
+  pubMap.on("moveend", () => { loadRoads(); loadExternalIssues(); });
+  await Promise.all([loadRoads(), loadReports(), loadExternalIssues(), stats()]);
   $("#wardsOn").onchange = async e => {
     if (!e.target.checked) { if (wardLayer) pubMap.removeLayer(wardLayer); return; }
     const g = await api("/api/public/wards");
@@ -27,7 +27,14 @@ async function initPub() {
 async function stats() {
   const s = await api("/api/public/stats");
   if (s.sample_reports) { const b = $("#banner"); b.hidden = false; b.innerHTML = `Demonstration mode: ${s.sample_reports} of the ${s.reports} reports are <b>synthetic samples</b>, and government records are sample records. They are labelled and are not real.`; }
-  $("#mapnote").textContent = `${s.roads} roads mapped, ${s.roadworks_on_record} government work records loaded, ${s.wards} wards (${s.ward_regime || "none"} regime).`;
+  const [ext, wardSummary] = await Promise.all([
+    api("/api/public/external-issues/summary"),
+    api("/api/public/external-issues/wards"),
+  ]);
+  const fixCount = ext.by_source.fix_my_street || 0, sahaayaCount = ext.by_source.sahaaya || 0;
+  $("#mapnote").textContent = `${s.roads} roads mapped, ${s.roadworks_on_record} BBMP work records, ${s.wards} wards (${s.ward_regime || "none"} regime). ${s.reports - s.sample_reports} citizen-submitted reports; ${fixCount} historical Fix My Street locations and ${sahaayaCount} historical Sahaaya grievances. External records are not live submissions.`;
+  const topWards = wardSummary.wards.slice(0, 8);
+  $("#externalSummary").innerHTML = `<div class="card" style="margin-top:10px"><b>Historical Sahaaya grievances by ward</b><p class="muted small">Ward-level records only; no exact map coordinates are supplied by this dataset.</p>${topWards.length ? `<ol>${topWards.map(w => `<li>${esc(w.ward_name)}: <b>${w.count.toLocaleString()}</b></li>`).join("")}</ol>` : '<p class="muted">No Sahaaya records imported yet.</p>'}</div>`;
 }
 let roadReq = 0;
 async function loadRoads() {
@@ -48,6 +55,25 @@ async function loadReports() {
   j.reports.forEach(r => L.circleMarker([r.lat, r.lon], { radius: 5, color: "#0d7a6b", weight: 2, fillOpacity: 0.7, dashArray: "2 3" }).addTo(clusterLayer)
     .bindPopup(`${esc(CAT[r.category] || r.category)}<br>${dt(r.date)}${r.demo ? '<br><span class="badge b-sample">SAMPLE</span>' : ""}`));
 }
+async function loadExternalIssues() {
+  if (!externalLayer) return;
+  const my = ++externalReq, b = pubMap.getBounds();
+  const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
+  const g = await api("/api/public/external-issues/map?bbox=" + encodeURIComponent(bbox));
+  if (my !== externalReq) return;
+  externalLayer.clearLayers();
+  const renderer = L.canvas({ padding: 0.5 });
+  L.geoJSON(g, {
+    pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+      renderer, radius: 4, color: "#6b4c9a", weight: 1, fillColor: "#9b7bc4", fillOpacity: 0.75,
+    }),
+    onEachFeature: (f, l) => {
+      const p = f.properties;
+      l.bindPopup(`<b>Historical Fix My Street record</b><br>${esc(p.category || "Road issue")}${p.subcategory ? " · " + esc(p.subcategory) : ""}<br>${p.date ? dt(p.date) : "Date not recorded"}<br>${p.ward ? "Ward: " + esc(p.ward) + "<br>" : ""}${p.status ? "Status: " + esc(p.status) + "<br>" : ""}${p.location ? esc(p.location) + "<br>" : ""}<span class="small muted">Source: BBMP Fix My Street historical dataset (2022); not a live report.</span>`);
+    },
+  }).addTo(externalLayer);
+}
+
 async function searchRoad() {
   const q = $("#rq").value.trim(), box = $("#rres");
   if (q.length < 2) { box.innerHTML = ""; return; }

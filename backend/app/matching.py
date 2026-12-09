@@ -18,6 +18,7 @@ Every decision is appended to match_events (history) and tied to a match_runs ro
 """
 import re
 from datetime import datetime
+
 from rapidfuzz import fuzz
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -465,67 +466,178 @@ def match_tenders(db: Session, user=None, tender_ids=None) -> int:
 
 
 # ----------------------------------------------------------------------------- road <-> roadwork
-def link_roads_to_works(db: Session, user=None, regime=None):
-    """Infer which mapped roads a roadwork refers to. Roadwork records carry no coordinates, so the road
-    name in the description plus the ward are the only evidence.
 
-    auto       exact normalised road name AND the road runs through the roadwork's ward
-    suggested  everything else that scores >= 0.5  (shown to the public as 'inferred')
+def _roadwork_road_name_candidates(work, known_names):
+    """Return unique normalized road candidates and the fields supporting them.
+
+    Dedicated road-name values are treated as direct candidates. Longer location
+    and description fields are searched for known mapped road names and extracted
+    road phrases. Repeated mentions are consolidated, not counted as extra votes.
+    """
+    candidates = {}
+
+    def record(name, source):
+        normalized = norm_road_name(name)
+        if normalized:
+            candidates.setdefault(normalized, set()).add(source)
+
+    def add(raw, source, direct=False):
+        if raw is None:
+            return
+        raw = str(raw).strip()
+        if not raw:
+            return
+
+        if direct:
+            record(raw, source)
+
+        # Match known mapped road names as whole token sequences inside the text.
+        # This handles descriptions such as "Near Hosur Road, Bengaluru", where
+        # the generic word "Near" must not become part of the road name.
+        normalized_text = f" {norm_road_name(raw)} "
+        for known_name in known_names:
+            if f" {known_name} " in normalized_text:
+                record(known_name, source)
+
+        # Retain the existing phrase extractor for names not found by exact
+        # substring matching (e.g. a road name with a spelling variation).
+        for extracted in road_names_in_text(raw):
+            # Location prefixes describe proximity, not part of a road name.
+            extracted = re.sub(
+                r"^(?:(?:near|opp|opposite|at|beside|adjacent\s+to)\s+)+",
+                "", extracted, flags=re.I,
+            )
+            record(extracted, source)
+
+    add(work.road_name_extracted, "road_name_extracted", direct=True)
+    add(work.location_text, "location_text")
+    add(work.description, "description")
+
+    return [
+        {"name": name, "sources": sorted(sources)}
+        for name, sources in candidates.items()
+    ]
+
+
+def link_roads_to_works(db: Session, user=None, regime=None):
+    """Infer mapped roads associated with BBMP roadworks using name and ward evidence.
+
+    Automatic links require an exact distinctive road name and a matching ward.
+    Other credible matches remain suggestions for human review.
     """
     run = new_run(db, "roads", {}, user)
     roads = db.query(m.Road).filter(m.Road.name_norm.isnot(None)).all()
+
     by_name = {}
-    for r in roads:
-        by_name.setdefault(r.name_norm, []).append(r)
+    for road in roads:
+        by_name.setdefault(road.name_norm, []).append(road)
+    known_names = set(by_name)
+
     ward_by_road = {}
-    for rid, regime_, num in db.query(m.RoadSegment.road_id, m.RoadSegment.ward_regime, m.RoadSegment.ward_number).distinct():
+    for rid, regime_, num in db.query(
+        m.RoadSegment.road_id,
+        m.RoadSegment.ward_regime,
+        m.RoadSegment.ward_number,
+    ).distinct():
         ward_by_road.setdefault(rid, set()).add((regime_, num))
-    inv = {}
-    for nm in by_name:
-        for tok in distinctive_tokens(nm):
-            inv.setdefault(tok, set()).add(nm)
+
+    inverted_index = {}
+    for name in by_name:
+        for token in distinctive_tokens(name):
+            inverted_index.setdefault(token, set()).add(name)
+
     made = {"auto": 0, "suggested": 0, "works_with_no_road_name": 0}
-    for w in db.query(m.Roadwork).filter(m.Roadwork.description.isnot(None)).all():
-        names = [norm_road_name(n) for n in road_names_in_text(w.description)]
-        if not names:
+
+    # Roadworks may have a useful extracted name or location even without a description.
+    for work in db.query(m.Roadwork).all():
+        candidates = _roadwork_road_name_candidates(work, known_names)
+        if not candidates:
             made["works_with_no_road_name"] += 1
             continue
-        cand_names = set()
-        for nm in names:
-            if nm in by_name:
-                cand_names.add(nm)
-            for tok in distinctive_tokens(nm):
-                cand_names |= inv.get(tok, set())
-        wkey = (w.ward_regime, w.ward_number) if w.ward_number and not w.ward_is_multi else None
-        for cn in cand_names:
-            exact = cn in names
-            best = 1.0 if exact else max(fuzz.ratio(cn, n) for n in names) / 100
+
+        candidate_names = [item["name"] for item in candidates]
+        possible_names = set()
+        for name in candidate_names:
+            if name in by_name:
+                possible_names.add(name)
+            for token in distinctive_tokens(name):
+                possible_names.update(inverted_index.get(token, set()))
+
+        work_ward = (
+            (work.ward_regime, work.ward_number)
+            if work.ward_number and not work.ward_is_multi
+            else None
+        )
+
+        for candidate_name in possible_names:
+            exact = candidate_name in candidate_names
+            best = 1.0 if exact else max(
+                fuzz.ratio(candidate_name, name) for name in candidate_names
+            ) / 100
             if best < 0.8:
                 continue
-            generic = not distinctive_tokens(cn)
-            for r in by_name[cn]:
-                ward_ok = bool(wkey and wkey in ward_by_road.get(r.id, set()))
-                ward_known = bool(wkey and any(k[0] == w.ward_regime for k in ward_by_road.get(r.id, set())))
+
+            generic = not distinctive_tokens(candidate_name)
+            supporting_sources = sorted({
+                source
+                for item in candidates
+                if item["name"] == candidate_name
+                for source in item["sources"]
+            })
+
+            for road in by_name[candidate_name]:
+                road_wards = ward_by_road.get(road.id, set())
+                ward_ok = bool(work_ward and work_ward in road_wards)
+                ward_known = bool(
+                    work_ward
+                    and any(regime_ == work.ward_regime for regime_, _ in road_wards)
+                )
+
                 if exact and ward_ok and not generic:
-                    conf, status, why = 0.9, "auto", "exact road name and the road runs through the roadwork's ward"
+                    confidence, status = 0.9, "auto"
+                    reason = "exact road name and the road runs through the roadwork's ward"
                 elif exact and ward_ok:
-                    conf, status, why = 0.65, "suggested", "generic road name; ward agrees"
+                    confidence, status = 0.65, "suggested"
+                    reason = "generic road name; ward agrees"
                 elif exact and not ward_known:
-                    conf, status, why = 0.6, "suggested", "exact road name; ward not comparable (different ward regime or no ward)"
+                    confidence, status = 0.6, "suggested"
+                    reason = "exact road name; ward not comparable (different ward regime or no ward)"
                 elif exact:
-                    conf, status, why = 0.35, "suggested", "exact road name but the road does not pass through the roadwork's ward"
+                    confidence, status = 0.35, "suggested"
+                    reason = "exact road name but the road does not pass through the roadwork's ward"
                 else:
-                    conf, status, why = round(0.6 * best + (0.1 if ward_ok else 0), 2), "suggested", f"fuzzy road name ({best:.2f})"
-                if conf < SUGGEST_MIN and status != "auto":
+                    confidence = round(0.6 * best + (0.1 if ward_ok else 0), 2)
+                    status = "suggested"
+                    reason = f"fuzzy road name ({best:.2f})"
+
+                if confidence < SUGGEST_MIN and status != "auto":
                     continue
-                ev = {"road_name_in_work": names[:2], "road_name": r.name, "name_score": round(best, 2), "ward_match": ward_ok,
-                      "work_ward": f"{w.ward_regime}:{w.ward_number}", "why": why,
-                      "note": "Roadwork records carry no coordinates; this link is inferred from the road name and ward."}
-                link, created = upsert_link(db, "road", r.id, "roadwork", w.id, "road_name_ward" if exact else "road_name_fuzzy", conf, ev, status, run)
+
+                evidence = {
+                    "road_name_in_work": candidate_names[:5],
+                    "road_name_sources": supporting_sources,
+                    "road_name": road.name,
+                    "name_score": round(best, 2),
+                    "ward_match": ward_ok,
+                    "work_ward": f"{work.ward_regime}:{work.ward_number}",
+                    "why": reason,
+                    "note": "Roadwork records carry no coordinates; this link is inferred from road-name and ward evidence.",
+                }
+                link, created = upsert_link(
+                    db, "road", road.id, "roadwork", work.id,
+                    "road_name_ward" if exact else "road_name_fuzzy",
+                    confidence, evidence, status, run,
+                )
                 if created:
                     made[link.status if link.status in made else "suggested"] += 1
-                    log_event(db, run, "roadwork", w.id, "auto_linked" if status == "auto" else "suggested",
-                              {"road_id": r.id, "confidence": conf, "why": why}, link=link, user=user)
+                    log_event(
+                        db, run, "roadwork", work.id,
+                        "auto_linked" if status == "auto" else "suggested",
+                        {"road_id": road.id, "confidence": confidence,
+                         "why": reason, "sources": supporting_sources},
+                        link=link, user=user,
+                    )
+
     run.stats = made
     db.commit()
     return made
