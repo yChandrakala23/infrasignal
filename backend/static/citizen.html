@@ -53,14 +53,41 @@ section[hidden]{display:none}
  <div class="hero">
   <div class="panel">
    <h1>Plan a route</h1>
-   <p class="muted">Choose a start and a destination. You get up to three routes, compared by time, distance and the problems citizens have reported along them.</p>
-   <label for="qa">Start</label><input id="qa" type="search" placeholder="Type a road name, or use the buttons" autocomplete="off"><div id="ra"></div>
-   <div class="row" style="margin:6px 0"><button type="button" class="btn sm" id="gpsA">Use my location</button><button type="button" class="btn ghost sm" id="pickA">Pick on map</button></div>
-   <label for="qb">Destination</label><input id="qb" type="search" placeholder="Type a road name, or pick on the map" autocomplete="off"><div id="rb"></div>
-   <div class="row" style="margin:6px 0"><button type="button" class="btn ghost sm" id="pickB">Pick on map</button><button type="button" class="btn ghost sm" id="swapAB">Swap</button></div>
+   <p class="muted">Choose a start and destination. Up to three routes are compared by time, distance and citizen-reported problems.</p>
+
+   <!-- Travel mode selector -->
+   <div style="margin:8px 0 10px">
+    <label class="small" style="display:block;margin-bottom:4px;font-weight:700;color:var(--ink-3)">Travel mode</label>
+    <div class="row" style="gap:6px">
+     <button type="button" class="btn primary sm" data-mode="car"  aria-pressed="true"  title="Car — driving times">🚗 Car</button>
+     <button type="button" class="btn ghost  sm" data-mode="bike" aria-pressed="false" title="Bike — cycling times">🚲 Bike</button>
+     <button type="button" class="btn ghost  sm" data-mode="walk" aria-pressed="false" title="Walk — walking times">🚶 Walk</button>
+    </div>
+    <p class="small muted" id="mode-note" style="margin:4px 0">Driving times, car-profile routing</p>
+   </div>
+
+   <label for="qa">Start</label>
+   <input id="qa" type="search" placeholder="Road name, landmark or address…" autocomplete="off">
+   <div id="ra"></div>
+   <div class="row" style="margin:6px 0">
+    <button type="button" class="btn sm" id="gpsA">📍 My location</button>
+    <button type="button" class="btn ghost sm" id="pickA">Pick on map</button>
+   </div>
+
+   <label for="qb">Destination</label>
+   <input id="qb" type="search" placeholder="Road name, landmark or address…" autocomplete="off">
+   <div id="rb"></div>
+   <div class="row" style="margin:6px 0">
+    <button type="button" class="btn ghost sm" id="pickB">Pick on map</button>
+    <button type="button" class="btn ghost sm" id="swapAB">⇅ Swap</button>
+   </div>
+
+   <!-- Distance warning (shown dynamically) -->
+   <div id="dist-hint" hidden style="margin:6px 0;padding:6px 10px;border-radius:4px;font-size:.85rem"></div>
+
    <p class="small muted" id="plantip" aria-live="polite">Choose the start.</p>
    <button type="button" class="btn primary block" id="findRoutes">Find routes</button>
-   <div id="routeres" aria-live="polite"></div>
+   <div id="routeres" aria-live="polite" style="margin-top:10px"></div>
   </div>
   <div id="planmap" class="map" aria-label="Map of route alternatives"></div>
  </div>
