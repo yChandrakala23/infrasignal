@@ -7,8 +7,9 @@ Where candidate routes come from (``provider``):
 
 * ``osrm``  : an OSRM server.  Default: public demo server (car profile, fair-use only).
               Set OSRM_URL to your own server for anything beyond a demo.
-              Set OSRM_WALK_URL / OSRM_BIKE_URL for walk/bike profiles (optional; falls
-              back to the car URL if not set).
+              Set OSRM_WALK_URL / OSRM_BIKE_URL for walk/bike profiles.
+              Without those, walk/bike fall back to the local graph so times
+              are based on realistic walk/bike speeds rather than car speeds.
 * ``local`` : a graph built from the road segments in the database (no internet needed).
               Only as good as the loaded road data.
 * ``auto``  : OSRM first, local graph if OSRM cannot be reached.
@@ -583,15 +584,23 @@ class OsrmProvider:
     # OSRM base URLs per travel mode
     _BASE_URLS = {
         "car": os.getenv("OSRM_URL", "https://router.project-osrm.org"),
-        "bike": os.getenv("OSRM_BIKE_URL", ""),  # falls back to car URL if empty
-        "walk": os.getenv("OSRM_WALK_URL", ""),
+        "bike": os.getenv("OSRM_BIKE_URL", ""),  # empty = no OSRM for bike
+        "walk": os.getenv("OSRM_WALK_URL", ""),  # empty = no OSRM for walk
     }
     _PROFILES = {"car": "driving", "bike": "cycling", "walk": "foot"}
 
     def __init__(self, timeout=None, mode="car"):
         self.mode = mode
-        base = (self._BASE_URLS.get(mode) or self._BASE_URLS["car"]).rstrip("/")
-        self.base = base
+        base = self._BASE_URLS.get(mode, "").strip()
+        if not base:
+            # No dedicated OSRM server for this mode — raise so caller falls
+            # back to the local graph rather than silently using car speeds.
+            raise RoutingUnavailable(
+                f"No OSRM server configured for mode '{mode}'. "
+                f"Set OSRM_{mode.upper()}_URL in .env to enable it, "
+                f"or use the local graph (provider=local)."
+            )
+        self.base = base.rstrip("/")
         self.profile = self._PROFILES.get(mode, "driving")
         self.timeout = float(timeout or os.getenv("OSRM_TIMEOUT_S", 10))
 
