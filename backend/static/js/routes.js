@@ -267,10 +267,11 @@ function drawRoutes(fit) {
     const issueText = r.issues.problem_spots
       ? `${r.issues.problem_spots} problem spot(s)`
       : "No reported problems";
+    const liveTag = r.traffic_source === "here" ? " ⚡live" : "";
     l.bindTooltip(
       `<b style="color:${col}">Route ${r.id}</b>` +
       (r.tags.includes("recommended") ? ' ★' : '') +
-      `<br>${Math.round(r.duration_min)} min · ${r.distance_km} km<br>${issueText}`,
+      `<br>${Math.round(r.duration_min)} min${liveTag} · ${r.distance_km} km<br>${issueText}`,
       { sticky: true, className: "route-tooltip" }
     );
     planLines.push(l);
@@ -337,10 +338,11 @@ function renderCards() {
         ${i === planSel ? '<span style="margin-left:auto;font-size:.75rem;font-weight:700;color:var(--ink-3)">SELECTED</span>' : ''}
       </div>
       <div class="rstats">
-        <span><b>${Math.round(r.duration_min)}</b> min</span>
+        <span><b>${Math.round(r.duration_min)}</b> min${r.traffic_source === "here" ? ' <span style="font-size:.7rem;font-weight:700;background:#1b6fa8;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle">LIVE</span>' : ''}</span>
         <span><b>${r.distance_km}</b> km</span>
         <span><b style="color:${s.problem_spots > 0 ? "#b3261e" : "var(--ok)"}">${s.problem_spots}</b> problem spot${s.problem_spots === 1 ? "" : "s"}${s.reports ? ` <span class="muted small">(${s.reports} report${s.reports === 1 ? "" : "s"})</span>` : ""}</span>
       </div>
+      ${r.traffic_source === "here" && r.duration_typical_min ? `<p class="small muted" style="margin:2px 0">Typical for this time: <b>${Math.round(r.duration_typical_min)} min</b> · Free-flow: ${Math.round(r.duration_base_min)} min</p>` : ""}
       <p class="small" style="margin:4px 0;color:var(--ink-2)">${esc(r.vs_quickest)}</p>
       ${s.problem_spots
         ? `<div class="chips" style="margin:6px 0">${cats}</div>`

@@ -69,13 +69,11 @@ MAX_DETOUR_FACTOR = float(os.getenv("ROUTE_MAX_DETOUR", 1.5))
 LOCAL_SNAP_M = float(os.getenv("ROUTE_LOCAL_SNAP_M", 1500))
 MAX_OSRM_VIA_CALLS = 6
 SAME_ROUTE_OVERLAP = 0.80
-ISSUE_DECAY_DAYS = float(
-    os.getenv("ROUTE_ISSUE_DECAY_DAYS", 180)
-)  # half-life for issue recency weighting
-OSRM_CACHE_MAX = int(
-    os.getenv("ROUTE_OSRM_CACHE_MAX", 300)
-)  # max cached routes before LRU eviction
+ISSUE_DECAY_DAYS = float(os.getenv("ROUTE_ISSUE_DECAY_DAYS", 180))
+OSRM_CACHE_MAX = int(os.getenv("ROUTE_OSRM_CACHE_MAX", 300))
 OSRM_CACHE_TTL_S = float(os.getenv("ROUTE_OSRM_CACHE_TTL", 600))
+HERE_API_KEY = os.getenv("HERE_API_KEY", "").strip()
+HERE_TIMEOUT_S = float(os.getenv("HERE_TIMEOUT_S", 6))
 
 # Geographic bounding box — read from env so the app is not hard-wired to Bengaluru.
 # Format: "lat_min,lat_max,lon_min,lon_max"
@@ -943,6 +941,95 @@ def _local_candidates(db, index, start, end, want, mode="car"):
     return cands[:want]
 
 
+# ------------------------------------------------------------------ HERE traffic durations
+_here_cache = _LRUCache(maxsize=500, ttl=120)  # 2-min TTL — traffic changes fast
+
+
+def _here_durations(coords_list: list[list], mode: str = "car") -> list[dict] | None:
+    """
+    For each route (a list of [lon, lat] coords), ask HERE for traffic-aware durations.
+    Returns a list of {"duration_s", "typical_s", "base_s"} in the same order,
+    or None if HERE is unavailable / not configured.
+
+    Uses the HERE Router v8 API (router.hereapi.com).
+    Two waypoints per request (origin + destination from the OSRM route ends).
+    Runs sequentially — caller should run in a thread or asyncio.gather.
+    """
+    if not HERE_API_KEY:
+        return None
+
+    profile = {
+        "car": "car",
+        "bike": "bicycle",
+        "walk": "pedestrian",
+    }.get(mode, "car")
+
+    results = []
+    for coords in coords_list:
+        if len(coords) < 2:
+            results.append(None)
+            continue
+
+        origin = coords[0]  # [lon, lat]
+        dest = coords[-1]  # [lon, lat]
+        cache_key = f"here:{profile}:{origin[1]:.5f},{origin[0]:.5f}:{dest[1]:.5f},{dest[0]:.5f}"
+        cached = _here_cache.get(cache_key)
+        if cached is not None:
+            results.append(cached)
+            continue
+
+        try:
+            resp = httpx.get(
+                "https://router.hereapi.com/v8/routes",
+                params={
+                    "apikey": HERE_API_KEY,
+                    "transportMode": profile,
+                    "origin": f"{origin[1]},{origin[0]}",  # lat,lon
+                    "destination": f"{dest[1]},{dest[0]}",
+                    "return": "summary,typicalDuration",
+                    "departureTime": "now",
+                },
+                timeout=HERE_TIMEOUT_S,
+                verify=_verify(),
+                headers={"User-Agent": "InfraSignal-student-project/1.0"},
+            )
+            if resp.status_code != 200:
+                log.warning(
+                    "HERE API returned %d: %s", resp.status_code, resp.text[:200]
+                )
+                results.append(None)
+                continue
+
+            data = resp.json()
+            route = (data.get("routes") or [{}])[0]
+            section = (route.get("sections") or [{}])[0]
+            summary = section.get("summary", {})
+
+            duration_s = summary.get("duration")  # traffic-adjusted now
+            base_s = summary.get("baseDuration")  # free-flow
+            typical_s = summary.get("typicalDuration")  # historical average
+
+            if duration_s is None:
+                results.append(None)
+                continue
+
+            entry = {
+                "duration_s": int(duration_s),
+                "typical_s": int(typical_s)
+                if typical_s is not None
+                else int(duration_s),
+                "base_s": int(base_s) if base_s is not None else int(duration_s),
+            }
+            _here_cache.set(cache_key, entry)
+            results.append(entry)
+
+        except Exception as exc:
+            log.debug("HERE request failed: %s", exc)
+            results.append(None)
+
+    return results if any(r is not None for r in results) else None
+
+
 def _summarise(hits, length_m, names):
     by_cat, worst = defaultdict(int), []
     for h in hits:
@@ -1051,13 +1138,42 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
         dict(db.query(m.Road.id, m.Road.name).filter(m.Road.id.in_(ids))) if ids else {}
     )
 
+    # ── HERE: get traffic-aware durations in parallel with issue scoring ──
+    # OSRM gives geometry + free-flow time. HERE replaces the time with a
+    # real traffic estimate (current + typical). Runs only when HERE_API_KEY
+    # is set; falls back gracefully to OSRM's estimate if unavailable.
+    sorted_cands = sorted(cands, key=lambda c: c["duration_s"])
+    here_times = None
+    if used == "osrm" and HERE_API_KEY:
+        try:
+            here_times = _here_durations([c["coords"] for c in sorted_cands], mode)
+        except Exception as exc:
+            log.debug("HERE durations failed: %s", exc)
+
     routes = []
-    for c in sorted(cands, key=lambda c: c["duration_s"]):
+    for idx, c in enumerate(sorted_cands):
         issues_here = _summarise(index.along(c["coords"]), c["distance_m"], names)
         simple = LineString(c["coords"]).simplify(0.00002)
+
+        # Prefer HERE traffic duration over OSRM free-flow
+        here = here_times[idx] if (here_times and idx < len(here_times)) else None
+        if here and here.get("duration_s"):
+            duration_s = here["duration_s"]
+            typical_s = here.get("typical_s")
+            base_s = here.get("base_s", c["duration_s"])
+            traffic_source = "here"
+        else:
+            duration_s = c["duration_s"]
+            typical_s = None
+            base_s = c["duration_s"]
+            traffic_source = "osrm_estimate"
+
         routes.append(
             {
-                "duration_min": round(c["duration_s"] / 60, 1),
+                "duration_min": round(duration_s / 60, 1),
+                "duration_typical_min": round(typical_s / 60, 1) if typical_s else None,
+                "duration_base_min": round(base_s / 60, 1),
+                "traffic_source": traffic_source,
                 "distance_km": round(c["distance_m"] / 1000, 2),
                 "issues": issues_here,
                 "geometry": {
@@ -1112,10 +1228,22 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
     mode_label = {"car": "driving", "bike": "cycling", "walk": "walking"}.get(
         mode, mode
     )
+    traffic_live = here_times and any(
+        h and h.get("traffic_source") != "osrm_estimate" for h in (here_times or [])
+    )
     notes = [
-        f"Problem spots are citizen reports, not confirmed faults. A route with no reports is not guaranteed smooth.",
-        f"Times are estimates for {mode_label} without live traffic. Bengaluru traffic can be much slower at peak hours.",
+        "Problem spots are citizen reports, not confirmed faults. A route with no reports is not guaranteed smooth.",
     ]
+    if here_times and any(h for h in here_times):
+        notes.append(
+            "⚡ Times include live traffic data from HERE (updated every ~2 min). "
+            "'Typical' shows the historical average for this day and hour."
+        )
+    else:
+        notes.append(
+            f"Times are free-flow estimates for {mode_label} — no live traffic. "
+            "Bengaluru peak-hour traffic can be 3–5× slower."
+        )
     if used == "local" and provider == "auto":
         notes.append(
             "The online routing service could not be reached; these routes use the approximate local road map. "
@@ -1135,6 +1263,9 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
 
     return {
         "provider": used,
+        "traffic": "here"
+        if (here_times and any(h for h in here_times))
+        else "osrm_estimate",
         "mode": mode,
         "start": {"lat": start[0], "lon": start[1]},
         "end": {"lat": end[0], "lon": end[1]},
