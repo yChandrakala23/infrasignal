@@ -5,6 +5,7 @@ function show(t) {
   $$("section[role=tabpanel]").forEach(s => s.hidden = s.id !== t);
   if (t === "map") { initPub(); setTimeout(() => pubMap.invalidateSize(), 50); }
   if (t === "report") { initPick(); setTimeout(() => pickMap.invalidateSize(), 50); }
+  if (t === "plan") { initPlan(); setTimeout(planResize, 50); }
 }
 tabs.forEach(b => b.onclick = () => { show(b.dataset.t); history.replaceState(null, "", "#" + b.dataset.t); });
 
@@ -140,4 +141,4 @@ $("#tf").onsubmit = async e => {
   } catch (x) { $("#tr").innerHTML = `<div class="notice bad">${esc(x.message)}</div>`; }
 };
 try { const s = JSON.parse(localStorage.getItem("is_last")); if (s) { $("#ref").value = s.ref; $("#tok").value = s.token; } } catch { }
-show(["map", "report", "track", "about"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "map");
+show(["map", "plan", "report", "track", "about"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "map");

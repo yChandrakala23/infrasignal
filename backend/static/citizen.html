@@ -21,10 +21,12 @@
 .receipt .code{font:700 1.5rem var(--font-head);letter-spacing:.04em}
 .steps{list-style:none;margin:0;padding:0}.steps li{padding:6px 0 6px 22px;border-left:3px solid var(--citizen);margin-left:6px;position:relative}.steps li::before{content:"";position:absolute;left:-8px;top:12px;width:13px;height:13px;border-radius:50%;background:var(--citizen)}
 section[hidden]{display:none}
+.rcard{margin:10px 0;cursor:pointer}.rcard.sel{box-shadow:0 0 0 2px var(--asphalt)}.rcard:focus-visible{outline:3px solid var(--marking);outline-offset:2px}
+.rstats{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0;font-size:1rem}.rstats b{font:700 1.25rem var(--font-head)}
 </style></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
-<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
+<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="plan" aria-selected="false">Plan a route</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
 <span class="spacer"></span><a class="link" href="/gov">Officer sign-in</a></header>
 <div class="banner" id="banner" hidden></div>
 
@@ -44,6 +46,23 @@ section[hidden]{display:none}
    <p class="small muted" id="mapnote"></p>
   </div>
   <div id="pub" class="map" aria-label="Map of reported road problems"></div>
+ </div>
+</section>
+
+<section id="plan" role="tabpanel" hidden>
+ <div class="hero">
+  <div class="panel">
+   <h1>Plan a route</h1>
+   <p class="muted">Choose a start and a destination. You get up to three routes, compared by time, distance and the problems citizens have reported along them.</p>
+   <label for="qa">Start</label><input id="qa" type="search" placeholder="Type a road name, or use the buttons" autocomplete="off"><div id="ra"></div>
+   <div class="row" style="margin:6px 0"><button type="button" class="btn sm" id="gpsA">Use my location</button><button type="button" class="btn ghost sm" id="pickA">Pick on map</button></div>
+   <label for="qb">Destination</label><input id="qb" type="search" placeholder="Type a road name, or pick on the map" autocomplete="off"><div id="rb"></div>
+   <div class="row" style="margin:6px 0"><button type="button" class="btn ghost sm" id="pickB">Pick on map</button><button type="button" class="btn ghost sm" id="swapAB">Swap</button></div>
+   <p class="small muted" id="plantip" aria-live="polite">Choose the start.</p>
+   <button type="button" class="btn primary block" id="findRoutes">Find routes</button>
+   <div id="routeres" aria-live="polite"></div>
+  </div>
+  <div id="planmap" class="map" aria-label="Map of route alternatives"></div>
  </div>
 </section>
 
@@ -90,5 +109,6 @@ section[hidden]{display:none}
 
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/routes.js"></script>
 <script src="/static/js/citizen.js"></script>
 </body></html>
