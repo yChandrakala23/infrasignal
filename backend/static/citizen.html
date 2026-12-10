@@ -107,13 +107,15 @@ section[hidden]{display:none}
 
    <!-- LANDMARK SEARCH — above the map so the user finds the area first -->
    <label for="lm-search">🔍 Search landmark or road</label>
-   <div style="position:relative">
-    <input id="lm-search" type="search" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off" style="padding-right:38px">
-    <button type="button" id="lm-clear" title="Clear" aria-label="Clear landmark search"
-      style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.1rem;color:var(--ink-3);display:none">✕</button>
+   <div style="position:relative;z-index:1000">
+    <div style="position:relative">
+     <input id="lm-search" type="search" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off" style="padding-right:38px">
+     <button type="button" id="lm-clear" title="Clear" aria-label="Clear landmark search"
+       style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.1rem;color:var(--ink-3);display:none">✕</button>
+    </div>
+    <!-- Dropdown floats absolutely over the content below -->
+    <div id="lm-drop" style="display:none;position:absolute;top:100%;left:0;right:0;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r) var(--r);background:var(--card);box-shadow:0 6px 16px rgba(0,0,0,.28);max-height:260px;overflow-y:auto;z-index:9999"></div>
    </div>
-   <!-- Dropdown rendered here by JS -->
-   <div id="lm-drop" style="display:none;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r) var(--r);background:var(--card);box-shadow:0 6px 16px rgba(0,0,0,.18);max-height:260px;overflow-y:auto;position:relative;z-index:9999"></div>
    <p id="lm-status" style="display:none;font-size:.82rem;margin:4px 0 0;padding:4px 10px;border-radius:4px"></p>
 
    <div class="row" style="margin:8px 0 4px"><button type="button" class="btn sm" id="gpsBtn">📍 Use my location</button><span class="muted small">or tap the map below</span></div>
