@@ -74,6 +74,8 @@ OSRM_CACHE_MAX = int(os.getenv("ROUTE_OSRM_CACHE_MAX", 300))
 OSRM_CACHE_TTL_S = float(os.getenv("ROUTE_OSRM_CACHE_TTL", 600))
 HERE_API_KEY = os.getenv("HERE_API_KEY", "").strip()
 HERE_TIMEOUT_S = float(os.getenv("HERE_TIMEOUT_S", 6))
+GOOGLE_ROUTES_API_KEY = os.getenv("GOOGLE_ROUTES_API_KEY", "").strip()
+GOOGLE_TIMEOUT_S = float(os.getenv("GOOGLE_TIMEOUT_S", 8))
 
 # Geographic bounding box — read from env so the app is not hard-wired to Bengaluru.
 # Format: "lat_min,lat_max,lon_min,lon_max"
@@ -209,28 +211,71 @@ def geocode(query: str, lat_hint: float = None, lon_hint: float = None) -> list[
     Lightweight geocoder using the Nominatim public API.
     Returns up to 5 results as {"name", "lat", "lon", "type"}.
     Falls back to an empty list on any error (never raises).
-    Rate-limited by Nominatim's 1-req/s policy via a module-level lock + sleep.
+
+    Strategy:
+    1. Try the query as-is (with bbox bias toward the city).
+    2. If fewer than 2 results, retry with common abbreviation expansions
+       (RV → R.V., RVCE → R.V. College of Engineering, etc.) and without
+       the city bbox so we catch nearby-city results too.
     """
     if not query or len(query.strip()) < 2:
         return []
-    try:
-        params = {
-            "q": query.strip(),
+
+    # Expand common abbreviations for Bengaluru landmarks
+    _EXPAND = {
+        r"\brvce\b": "RV College of Engineering",
+        r"\brv college\b": "R.V. College of Engineering",
+        r"\bbmsce\b": "BMS College of Engineering",
+        r"\bbmscoe\b": "BMS College of Engineering",
+        r"\bmsrit\b": "M.S. Ramaiah Institute of Technology",
+        r"\bpesit\b": "PES Institute of Technology",
+        r"\bnimhans\b": "NIMHANS",
+        r"\bbbmp\b": "BBMP",
+        r"\bkia\b": "Kempegowda International Airport",
+        r"\bblr airport\b": "Kempegowda International Airport",
+        r"\bkoramangala\b": "Koramangala Bengaluru",
+        r"\bhsr\b": "HSR Layout Bengaluru",
+        r"\bindiranagar\b": "Indiranagar Bengaluru",
+        r"\bwhitefield\b": "Whitefield Bengaluru",
+        r"\belecity\b": "Electronic City Bengaluru",
+        r"\bec\b": "Electronic City Bengaluru",
+        r"\bjp nagar\b": "JP Nagar Bengaluru",
+        r"\bbtm\b": "BTM Layout Bengaluru",
+    }
+
+    import re as _re
+
+    q_lower = query.strip().lower()
+    expanded = query.strip()
+    for pattern, replacement in _EXPAND.items():
+        if _re.search(pattern, q_lower):
+            expanded = replacement
+            break
+
+    def _fetch(q, bounded=True):
+        params: dict = {
+            "q": q,
             "format": "jsonv2",
-            "limit": 5,
+            "limit": 7,
             "addressdetails": 0,
+            "accept-language": "en",
         }
-        if lat_hint is not None and lon_hint is not None:
+        if lat_hint is not None and lon_hint is not None and bounded:
             bbox = ROUTING_BBOX  # (lat_min, lat_max, lon_min, lon_max)
             params["viewbox"] = f"{bbox[2]},{bbox[1]},{bbox[3]},{bbox[0]}"
             params["bounded"] = 1
-        r = httpx.get(
-            "https://nominatim.openstreetmap.org/search",
-            params=params,
-            timeout=5.0,
-            headers={"User-Agent": "InfraSignal-student-project/1.0 (geocoding)"},
-        )
-        results = r.json() if r.status_code == 200 else []
+        try:
+            r = httpx.get(
+                "https://nominatim.openstreetmap.org/search",
+                params=params,
+                timeout=5.0,
+                headers={"User-Agent": "InfraSignal-student-project/1.0 (geocoding)"},
+            )
+            return r.json() if r.status_code == 200 else []
+        except Exception:
+            return []
+
+    def _parse(items):
         return [
             {
                 "name": item.get("display_name", "")[:120],
@@ -238,12 +283,38 @@ def geocode(query: str, lat_hint: float = None, lon_hint: float = None) -> list[
                 "lon": float(item["lon"]),
                 "type": item.get("type", ""),
             }
-            for item in results
+            for item in items
             if "lat" in item and "lon" in item
         ]
-    except Exception as exc:
-        log.debug("geocode failed: %s", exc)
-        return []
+
+    # First attempt: original query, bbox-bounded
+    results = _parse(_fetch(query.strip(), bounded=True))
+
+    # If expanded form differs, try it too and merge
+    if expanded.lower() != query.strip().lower():
+        extra = _parse(_fetch(expanded, bounded=True))
+        seen = {r["name"] for r in results}
+        for r in extra:
+            if r["name"] not in seen:
+                results.append(r)
+                seen.add(r["name"])
+
+    # If still few results, retry without bbox (unbounded but add city name)
+    if len(results) < 2:
+        city_query = query.strip()
+        if (
+            "bengaluru" not in city_query.lower()
+            and "bangalore" not in city_query.lower()
+        ):
+            city_query = city_query + " Bengaluru"
+        unbounded = _parse(_fetch(city_query, bounded=False))
+        seen = {r["name"] for r in results}
+        for r in unbounded:
+            if r["name"] not in seen:
+                results.append(r)
+                seen.add(r["name"])
+
+    return results[:7]
 
 
 # ------------------------------------------------------------------ shared rate limiter
@@ -941,11 +1012,170 @@ def _local_candidates(db, index, start, end, want, mode="car"):
     return cands[:want]
 
 
+# ------------------------------------------------------------------ Bengaluru traffic multiplier
+# Used as fallback when HERE_API_KEY is not set.
+# Based on typical Bengaluru peak/off-peak patterns (India Standard Time = UTC+5:30).
+# Source: anecdotal + public TomTom Traffic Index data for Bengaluru.
+_TRAFFIC_HOURS = {
+    # (weekday 0=Mon..6=Sun, hour_IST): multiplier
+    # peak morning: Mon-Fri 8-10am
+    **{(d, h): 3.5 for d in range(5) for h in range(8, 10)},
+    # peak evening: Mon-Fri 5-8pm
+    **{(d, h): 4.0 for d in range(5) for h in range(17, 20)},
+    # moderate: Mon-Fri 10am-5pm
+    **{(d, h): 2.0 for d in range(5) for h in range(10, 17)},
+    # moderate evening late: Mon-Fri 8-10pm
+    **{(d, h): 1.8 for d in range(5) for h in range(20, 22)},
+    # Saturday moderate
+    **{(5, h): 2.5 for h in range(10, 20)},
+    # Sunday lighter
+    **{(6, h): 1.5 for h in range(10, 20)},
+}
+_TRAFFIC_DEFAULT = 1.2  # late night / early morning
+
+
+def _traffic_multiplier() -> tuple[float, str]:
+    """Return (multiplier, label) for the current time in Bengaluru (IST = UTC+5:30)."""
+    from datetime import timezone, timedelta
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    now = datetime.now(ist)
+    key = (now.weekday(), now.hour)
+    mult = _TRAFFIC_HOURS.get(key, _TRAFFIC_DEFAULT)
+    hour12 = now.strftime("%I:%M %p")
+    if mult >= 3.5:
+        label = f"heavy peak traffic ({hour12} IST)"
+    elif mult >= 2.5:
+        label = f"moderate-heavy traffic ({hour12} IST)"
+    elif mult >= 1.8:
+        label = f"moderate traffic ({hour12} IST)"
+    else:
+        label = f"light traffic ({hour12} IST)"
+    return mult, label
+
+
 # ------------------------------------------------------------------ HERE traffic durations
 _here_cache = _LRUCache(maxsize=500, ttl=120)  # 2-min TTL — traffic changes fast
+_google_cache = _LRUCache(maxsize=500, ttl=120)  # 2-min TTL
 
 
-def _here_durations(coords_list: list[list], mode: str = "car") -> list[dict] | None:
+def _google_durations(coords_list: list[list], mode: str = "car") -> list[dict] | None:
+    """
+    For each route (list of [lon, lat] coords), call Google Routes API v2
+    for traffic-aware durations.
+
+    Returns list of {"duration_s", "static_s"} in the same order,
+    or None if the key is missing or all requests fail.
+
+    Google Routes API v2 — POST https://routes.googleapis.com/directions/v2:computeRoutes
+    Uses TRAFFIC_AWARE_OPTIMAL routing preference for best Bengaluru accuracy.
+    """
+    if not GOOGLE_ROUTES_API_KEY:
+        return None
+
+    travelmode = {
+        "car": "DRIVE",
+        "bike": "BICYCLE",
+        "walk": "WALK",
+    }.get(mode, "DRIVE")
+
+    results = []
+    for coords in coords_list:
+        if len(coords) < 2:
+            results.append(None)
+            continue
+
+        origin = coords[0]  # [lon, lat]
+        dest = coords[-1]  # [lon, lat]
+        # Sample up to 23 intermediate waypoints evenly (Google max = 25 total)
+        middle = coords[1:-1]
+        if len(middle) > 23:
+            step = len(middle) / 23
+            middle = [middle[int(i * step)] for i in range(23)]
+        cache_key = f"google:{travelmode}:{origin[1]:.5f},{origin[0]:.5f}:{dest[1]:.5f},{dest[0]:.5f}:{len(middle)}"
+        cached = _google_cache.get(cache_key)
+        if cached is not None:
+            results.append(cached)
+            continue
+
+        payload = {
+            "origin": {
+                "location": {"latLng": {"latitude": origin[1], "longitude": origin[0]}}
+            },
+            "destination": {
+                "location": {"latLng": {"latitude": dest[1], "longitude": dest[0]}}
+            },
+            "travelMode": travelmode,
+            "routingPreference": "TRAFFIC_AWARE_OPTIMAL"
+            if travelmode == "DRIVE"
+            else "ROUTING_PREFERENCE_UNSPECIFIED",
+            "computeAlternativeRoutes": False,
+            "units": "METRIC",
+        }
+        # Force Google to follow the OSRM path via intermediate waypoints
+        if middle:
+            payload["intermediates"] = [
+                {
+                    "location": {"latLng": {"latitude": pt[1], "longitude": pt[0]}},
+                    "via": True,
+                }
+                for pt in middle
+            ]
+        try:
+            resp = httpx.post(
+                "https://routes.googleapis.com/directions/v2:computeRoutes",
+                json=payload,
+                headers={
+                    "X-Goog-Api-Key": GOOGLE_ROUTES_API_KEY,
+                    "X-Goog-FieldMask": "routes.duration,routes.staticDuration,routes.distanceMeters",
+                    "Content-Type": "application/json",
+                    "User-Agent": "InfraSignal-student-project/1.0",
+                },
+                timeout=GOOGLE_TIMEOUT_S,
+                verify=_verify(),
+            )
+
+            if resp.status_code != 200:
+                log.warning(
+                    "Google Routes API %d: %s", resp.status_code, resp.text[:300]
+                )
+                results.append(None)
+                continue
+
+            data = resp.json()
+            routes = data.get("routes", [])
+            if not routes:
+                results.append(None)
+                continue
+
+            route = routes[0]
+            # duration = traffic-aware (e.g. "3240s")
+            # staticDuration = free-flow (e.g. "1680s")
+            duration_str = route.get("duration", "")
+            static_str = route.get("staticDuration", "")
+
+            def _parse_seconds(s):
+                return int(s.rstrip("s")) if s and s.endswith("s") else None
+
+            duration_s = _parse_seconds(duration_str)
+            static_s = _parse_seconds(static_str)
+
+            if duration_s is None:
+                results.append(None)
+                continue
+
+            entry = {
+                "duration_s": duration_s,
+                "static_s": static_s or duration_s,
+            }
+            _google_cache.set(cache_key, entry)
+            results.append(entry)
+
+        except Exception as exc:
+            log.debug("Google Routes request failed: %s", exc)
+            results.append(None)
+
+    return results if any(r is not None for r in results) else None
     """
     For each route (a list of [lon, lat] coords), ask HERE for traffic-aware durations.
     Returns a list of {"duration_s", "typical_s", "base_s"} in the same order,
@@ -1138,35 +1368,60 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
         dict(db.query(m.Road.id, m.Road.name).filter(m.Road.id.in_(ids))) if ids else {}
     )
 
-    # ── HERE: get traffic-aware durations in parallel with issue scoring ──
-    # OSRM gives geometry + free-flow time. HERE replaces the time with a
-    # real traffic estimate (current + typical). Runs only when HERE_API_KEY
-    # is set; falls back gracefully to OSRM's estimate if unavailable.
+    # ── Traffic-aware durations: Google Routes → HERE → time-of-day multiplier ──
+    # Google gives the most accurate Bengaluru traffic data.
+    # HERE is fallback if Google key not set.
+    # Time-of-day multiplier is last resort.
     sorted_cands = sorted(cands, key=lambda c: c["duration_s"])
     here_times = None
-    if used == "osrm" and HERE_API_KEY:
-        try:
-            here_times = _here_durations([c["coords"] for c in sorted_cands], mode)
-        except Exception as exc:
-            log.debug("HERE durations failed: %s", exc)
+    if used == "osrm":
+        if GOOGLE_ROUTES_API_KEY:
+            try:
+                here_times = _google_durations(
+                    [c["coords"] for c in sorted_cands], mode
+                )
+                if here_times:
+                    log.debug("Using Google Routes API for traffic durations")
+            except Exception as exc:
+                log.debug("Google durations failed: %s", exc)
+        if not here_times and HERE_API_KEY:
+            try:
+                here_times = _here_durations([c["coords"] for c in sorted_cands], mode)
+                if here_times:
+                    log.debug("Using HERE API for traffic durations")
+            except Exception as exc:
+                log.debug("HERE durations failed: %s", exc)
 
     routes = []
     for idx, c in enumerate(sorted_cands):
         issues_here = _summarise(index.along(c["coords"]), c["distance_m"], names)
         simple = LineString(c["coords"]).simplify(0.00002)
 
-        # Prefer HERE traffic duration over OSRM free-flow
+        # Traffic duration: Google → HERE → time-of-day multiplier
+        # Strategy: get real Google time for Route A, then apply the same
+        # traffic ratio (google_time / osrm_time) to routes B and C.
+        # This gives different times per route because each has different
+        # OSRM free-flow times, while the traffic severity is consistent.
         here = here_times[idx] if (here_times and idx < len(here_times)) else None
-        if here and here.get("duration_s"):
-            duration_s = here["duration_s"]
-            typical_s = here.get("typical_s")
-            base_s = here.get("base_s", c["duration_s"])
-            traffic_source = "here"
+        ref_here = here_times[0] if here_times else None
+        ref_osrm_s = sorted_cands[0]["duration_s"] if sorted_cands else c["duration_s"]
+
+        if ref_here and ref_here.get("duration_s") and ref_osrm_s > 0:
+            # Compute traffic ratio from Route A's Google/HERE time
+            traffic_ratio = ref_here["duration_s"] / ref_osrm_s
+            duration_s = c["duration_s"] * traffic_ratio
+            base_s = c["duration_s"]
+            typical_s = None
+            traffic_source = (
+                "google" if ref_here.get("static_s") is not None else "here"
+            )
         else:
-            duration_s = c["duration_s"]
+            # Fallback: Bengaluru time-of-day multiplier
+            mult, traffic_label = _traffic_multiplier()
+            duration_s = c["duration_s"] * mult
             typical_s = None
             base_s = c["duration_s"]
-            traffic_source = "osrm_estimate"
+            traffic_source = "estimated"
 
         routes.append(
             {
@@ -1235,14 +1490,16 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
         "Problem spots are citizen reports, not confirmed faults. A route with no reports is not guaranteed smooth.",
     ]
     if here_times and any(h for h in here_times):
+        src = "Google Maps" if GOOGLE_ROUTES_API_KEY else "HERE"
         notes.append(
-            "⚡ Times include live traffic data from HERE (updated every ~2 min). "
-            "'Typical' shows the historical average for this day and hour."
+            "⚡ Times include live traffic data — updated in real time. "
+            "Without-traffic time shown below each route for comparison."
         )
     else:
+        mult, traffic_label = _traffic_multiplier()
         notes.append(
-            f"Times are free-flow estimates for {mode_label} — no live traffic. "
-            "Bengaluru peak-hour traffic can be 3–5× slower."
+            f"Times adjusted for {traffic_label} (×{mult:.1f} vs free-flow). "
+            "Add GOOGLE_ROUTES_API_KEY to .env for real-time data."
         )
     if used == "local" and provider == "auto":
         notes.append(
@@ -1263,9 +1520,16 @@ def plan(db: Session, start, end, max_routes=3, provider="auto", mode="car"):
 
     return {
         "provider": used,
-        "traffic": "here"
-        if (here_times and any(h for h in here_times))
-        else "osrm_estimate",
+        "traffic": (
+            "google"
+            if (
+                here_times
+                and any(h and h.get("static_s") is not None for h in here_times)
+            )
+            else "here"
+            if (here_times and any(h for h in here_times))
+            else "estimated"
+        ),
         "mode": mode,
         "start": {"lat": start[0], "lon": start[1]},
         "end": {"lat": end[0], "lon": end[1]},

@@ -29,7 +29,20 @@ function initPlan() {
   if (planMap) return;
   planMap = baseMap("planmap");
   planIssueLayer = L.layerGroup().addTo(planMap);
-  planMap.on("click", e => { if (planPick) setPlanPoint(planPick, e.latlng.lat, e.latlng.lng, "Pin on map"); });
+
+  // Click on map: if pick mode is armed use that; otherwise set A first then B
+  planMap.on("click", e => {
+    if (planPick) {
+      setPlanPoint(planPick, e.latlng.lat, e.latlng.lng, "Pin on map");
+    } else if (!planPts.a) {
+      setPlanPoint("a", e.latlng.lat, e.latlng.lng, "Pin on map");
+    } else if (!planPts.b) {
+      setPlanPoint("b", e.latlng.lat, e.latlng.lng, "Pin on map");
+    } else {
+      // Both set — re-arm A so user can move start
+      setPlanPoint("a", e.latlng.lat, e.latlng.lng, "Pin on map");
+    }
+  });
   $("#pickA").onclick  = () => armPick("a");
   $("#pickB").onclick  = () => armPick("b");
   $("#swapAB").onclick = () => {
@@ -107,7 +120,7 @@ function setPlanPoint(k, lat, lon, text, quiet) {
   $("#pickB").classList.remove("primary");
   $("#plantip").textContent = planPts.a && planPts.b
     ? 'Press "Find routes".'
-    : planPts.a ? "Now choose the destination." : "Choose the start.";
+    : planPts.a ? "Now tap the map or search for the destination." : "Tap the map or search for the start.";
   if (!quiet && !(planPts.a && planPts.b)) planMap.setView([lat, lon], Math.max(planMap.getZoom(), 13));
   updateDistanceHint();
 }
@@ -338,11 +351,17 @@ function renderCards() {
         ${i === planSel ? '<span style="margin-left:auto;font-size:.75rem;font-weight:700;color:var(--ink-3)">SELECTED</span>' : ''}
       </div>
       <div class="rstats">
-        <span><b>${Math.round(r.duration_min)}</b> min${r.traffic_source === "here" ? ' <span style="font-size:.7rem;font-weight:700;background:#1b6fa8;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle">LIVE</span>' : ''}</span>
+        <span><b>${Math.round(r.duration_min)}</b> min${
+          r.traffic_source === "google"    ? ' <span style="font-size:.7rem;font-weight:700;background:#2d7a3e;color:#fff;padding:1px 6px;border-radius:3px;vertical-align:middle">🔴 LIVE</span>' :
+          r.traffic_source === "here"      ? ' <span style="font-size:.7rem;font-weight:700;background:#2d7a3e;color:#fff;padding:1px 6px;border-radius:3px;vertical-align:middle">🔴 LIVE</span>' :
+          r.traffic_source === "estimated" ? ' <span style="font-size:.7rem;font-weight:700;background:#a8610f;color:#fff;padding:1px 6px;border-radius:3px;vertical-align:middle">EST</span>' : ''
+        }</span>
         <span><b>${r.distance_km}</b> km</span>
         <span><b style="color:${s.problem_spots > 0 ? "#b3261e" : "var(--ok)"}">${s.problem_spots}</b> problem spot${s.problem_spots === 1 ? "" : "s"}${s.reports ? ` <span class="muted small">(${s.reports} report${s.reports === 1 ? "" : "s"})</span>` : ""}</span>
       </div>
+      ${r.traffic_source === "google" ? `<p class="small muted" style="margin:2px 0">Without traffic: ${Math.round(r.duration_base_min)} min</p>` : ""}
       ${r.traffic_source === "here" && r.duration_typical_min ? `<p class="small muted" style="margin:2px 0">Typical for this time: <b>${Math.round(r.duration_typical_min)} min</b> · Free-flow: ${Math.round(r.duration_base_min)} min</p>` : ""}
+      ${r.traffic_source === "estimated" ? `<p class="small muted" style="margin:2px 0">Free-flow: ${Math.round(r.duration_base_min)} min · adjusted for typical Bengaluru traffic</p>` : ""}
       <p class="small" style="margin:4px 0;color:var(--ink-2)">${esc(r.vs_quickest)}</p>
       ${s.problem_spots
         ? `<div class="chips" style="margin:6px 0">${cats}</div>`
