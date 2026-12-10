@@ -128,6 +128,12 @@ function _lmStatus(msg, colour) {
     if (!inp.contains(e.target) && !drop.contains(e.target)) drop.style.display = "none";
   });
 
+  // Also close on input blur, but only if the click was truly outside (not on a dropdown item)
+  inp.addEventListener("blur", function() {
+    // Small delay so mousedown on a button fires first and sets drop.style.display = "none" itself
+    setTimeout(function() { drop.style.display = "none"; }, 150);
+  });
+
   async function doSearch(q) {
     var hint = pos ? ("&lat_hint=" + pos.lat + "&lon_hint=" + pos.lon) : "&lat_hint=12.97&lon_hint=77.59";
     try {
@@ -164,7 +170,9 @@ function _lmStatus(msg, colour) {
       drop.querySelectorAll(".lm-opt").forEach(function(btn) {
         btn.addEventListener("mouseenter", function() { this.style.background = "var(--paper)"; });
         btn.addEventListener("mouseleave", function() { this.style.background = "none"; });
-        btn.addEventListener("click", function() {
+        // Use mousedown + preventDefault to stop the input losing focus before click fires
+        btn.addEventListener("mousedown", function(e) {
+          e.preventDefault();  // ← stops blur on inp, keeps dropdown visible until we're done
           var lat  = parseFloat(this.dataset.lat);
           var lon  = parseFloat(this.dataset.lon);
           var name = this.dataset.name;
@@ -172,11 +180,10 @@ function _lmStatus(msg, colour) {
           var rn = $("#rn"); if (rn) rn.value = name;
           clrBtn.style.display = "block";
           drop.style.display = "none"; drop.innerHTML = "";
-          // Pan the map to this location
           if (pickMap) pickMap.setView([lat, lon], 16, { animate: true });
-          // Also place the pin
           setPin(lat, lon, null);
           _lmStatus("📍 <b>" + esc(name) + "</b> — tap the map to pinpoint exactly.", "var(--official)");
+          inp.blur();  // manually remove focus after we're done
         });
       });
     } catch(e) {
