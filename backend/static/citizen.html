@@ -3,26 +3,40 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>InfraSignal: report and follow Bengaluru road problems</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/css/app.css">
-<style>:root{--accent:var(--citizen)}
-.hero{display:grid;grid-template-columns:340px 1fr;gap:0;min-height:calc(100vh - 52px - 34px)}
-.panel{background:var(--card);border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:calc(100vh - 52px - 34px)}
-.hero .map{height:100%;min-height:480px;border:0;border-radius:0}
-.roadpick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 2px;cursor:pointer}
-.roadpick:hover{background:var(--paper)}
-@media (max-width:860px){.hero{grid-template-columns:1fr}.panel{max-height:none;border-right:0;border-bottom:1px solid var(--line)}.hero .map{height:62vh}}
-.report-wrap{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
-@media (max-width:860px){.report-wrap{grid-template-columns:1fr}}
-.where{border-left:5px solid var(--citizen);padding:8px 12px;background:var(--paper);margin:8px 0;border-radius:var(--r)}
-.photo-prev{display:flex;gap:8px;margin-top:6px}.photo-prev img{width:72px;height:72px;object-fit:cover;border-radius:var(--r);border:1px solid var(--line)}
-.receipt{border:2px solid var(--citizen);border-radius:var(--r);padding:16px;background:var(--card)}
-.receipt .code{font:700 1.5rem var(--font-head);letter-spacing:.04em}
-.steps{list-style:none;margin:0;padding:0}.steps li{padding:6px 0 6px 22px;border-left:3px solid var(--citizen);margin-left:6px;position:relative}.steps li::before{content:"";position:absolute;left:-8px;top:12px;width:13px;height:13px;border-radius:50%;background:var(--citizen)}
-section[hidden]{display:none}
-.rcard{margin:10px 0;cursor:pointer}.rcard.sel{box-shadow:0 0 0 2px var(--asphalt)}.rcard:focus-visible{outline:3px solid var(--marking);outline-offset:2px}
-.rstats{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0;font-size:1rem}.rstats b{font:700 1.25rem var(--font-head)}
+<style>
+.hero{position:relative;height:calc(100vh - var(--bar));min-height:520px}
+body:has(#banner:not([hidden])) .hero{height:calc(100vh - var(--bar) - 38px)}
+.hero .map{position:absolute;inset:0;height:100%;border:0;border-radius:0}
+.panel{position:absolute;z-index:500;top:12px;left:12px;bottom:12px;width:400px;overflow:auto;background:var(--card);border-radius:16px;box-shadow:var(--e2);padding:20px}
+.hero .leaflet-top.leaflet-left{left:auto;right:0}.hero .leaflet-top.leaflet-left .leaflet-control{margin:12px 12px 0 0;float:right}
+#rq{border-radius:24px;min-height:48px;padding-left:20px;box-shadow:var(--e1);border-color:transparent}
+.roadpick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer}
+.roadpick:hover{background:var(--hover)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.kpis div{background:var(--paper);border-radius:var(--r);padding:8px 10px}.kpis b{display:block;font-size:1.3rem;font-weight:400}.kpis span{font-size:.76rem;color:var(--ink-3)}
+.report-wrap{max-width:1100px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.where{padding:12px 16px;background:var(--tint);margin:12px 0;border-radius:var(--r)}
+.photo-prev{display:flex;gap:8px;margin-top:6px}.photo-prev img{width:72px;height:72px;object-fit:cover;border-radius:var(--r)}
+.receipt{border:1px solid var(--ok);border-radius:var(--r-lg);padding:16px;background:var(--card)}
+.receipt .code{font-size:1.5rem;font-weight:500;letter-spacing:.04em}
+.steps{list-style:none;margin:0;padding:0}.steps li{padding:6px 0 6px 22px;border-left:2px solid var(--marking);margin-left:6px;position:relative}.steps li::before{content:"";position:absolute;left:-6px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--marking)}
+.rcard{display:block;margin:10px 0;cursor:pointer;position:relative;overflow:hidden;padding-left:20px}
+.rcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--rc)}
+.rcard:hover{box-shadow:var(--e1)}.rcard.sel{border-color:var(--rc);box-shadow:0 0 0 1px var(--rc),var(--e1)}
+.rtop{display:flex;align-items:baseline;gap:8px}.rtop .t{font-size:1.6rem;color:var(--rc)}.rtop .d{color:var(--ink-3)}.rtop .n{margin-left:auto;font-weight:500}
+@media (prefers-color-scheme:dark){.rtop .t{color:var(--ink)}}
+.strip{position:relative;height:6px;border-radius:3px;background:var(--kerb);margin:14px 6px 4px}
+.strip i{position:absolute;top:-3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:2px solid var(--card)}
+.strip i.cam-dot{border-radius:2px;transform:rotate(45deg);background:#7b1fa2}
+.ends{display:flex;justify-content:space-between;font-size:.74rem;color:var(--ink-3)}
+@media (max-width:860px){
+ .topbar{flex-wrap:wrap;height:auto;padding-top:8px}.topbar .area,.topbar a.link{display:none}.tabs{order:3;flex-basis:100%;margin:0;height:44px}
+ .hero{display:flex;flex-direction:column;height:auto}.hero .map{position:static;height:48vh;order:-1}
+ .panel{position:static;width:auto;box-shadow:none;border-radius:0;padding:16px}
+ .report-wrap{grid-template-columns:minmax(0,1fr)}}
 </style></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
@@ -33,17 +47,16 @@ section[hidden]{display:none}
 <section id="map" role="tabpanel">
  <div class="hero">
   <div class="panel">
-   <h1>Bengaluru road map</h1>
-   <p class="muted">Every mapped road is listed, with or without a government record. Select a road to see its reports and any linked work.</p>
-   <label for="rq">Find a road</label><input id="rq" type="search" placeholder="e.g. Hosur Road" autocomplete="off">
+   <input id="rq" type="search" placeholder="Search Bengaluru roads" aria-label="Find a road" autocomplete="off">
    <div id="rres"></div>
+   <div class="kpis" id="kpis" aria-live="polite"></div>
    <div id="rprofile"></div>
-   <h4 style="margin-top:16px">Map key</h4>
-   <div class="legend" style="flex-direction:column;gap:4px">
-    <span style="color:#5b6770">Road, no reports</span><span style="color:#c4781a">Road with 1–2 reports</span><span style="color:#b3261e">Road with 3 or more reports</span></div>
-   <p class="small muted" style="margin-top:8px">Large circles are groups of similar reports close together. Small dots are single reports. Reports are submitted by citizens and are not confirmed faults.</p>
-   <label class="row" style="font-weight:400"><input type="checkbox" id="wardsOn" style="width:auto;min-height:0"> Show ward boundaries</label>
-   <p class="small muted" id="mapnote"></p>
+   <h4 style="margin-top:16px">Show on map</h4>
+   <label class="row" style="margin:4px 0;font-weight:400"><input type="checkbox" id="reportsOn" checked> Citizen reports</label>
+   <label class="row" style="margin:4px 0;font-weight:400"><input type="checkbox" id="wardsOn"> Ward boundaries</label>
+   <div class="legend" style="margin:12px 0"><span style="color:#80868b">No reports</span><span style="color:#e8710a">1–2 reports</span><span style="color:#d93025">3 or more</span></div>
+   <p class="small muted">Large circles group similar reports that are close together. Reports come from citizens and are not confirmed faults.</p>
+   <p class="small muted" id="mapnote" aria-live="polite"></p>
   </div>
   <div id="pub" class="map" aria-label="Map of reported road problems"></div>
  </div>

@@ -1,11 +1,11 @@
 const ME = { views: {} };
 
-const VIEWS = [["overview", "Overview"], ["works", "Works"], ["documents", "Documents"], ["matching", "Matching review"], ["webcrawl", "Live web collection"], ["collection", "Collected data"], ["imports", "Import data"], ["roads", "Roads"], ["contractors", "Contractors"], ["evaluation", "Evaluation"]];
+const VIEWS = [["overview", "Overview"], ["dashcam", "Dashcam damage"], ["works", "Works"], ["documents", "Documents"], ["matching", "Matching review"], ["webcrawl", "Live web collection"], ["collection", "Collected data"], ["imports", "Import data"], ["roads", "Roads"], ["contractors", "Contractors"], ["evaluation", "Evaluation"]];
 let OPTS = null, F = {};
 
 function start(auth) {
   document.body.innerHTML = `<header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Government monitoring</span><span class="spacer"></span>
-   ${auth.role === "admin" ? '<a class="link" href="/authority">Authority dashboard</a>' : ""}<span class="small" style="color:#c3ccd2">${esc(auth.email)}</span><button class="btn ghost sm" id="out" style="color:#fff;border-color:#46525b">Sign out</button></header>
+   ${auth.role === "admin" ? '<a class="link" href="/authority">Authority dashboard</a>' : ""}<span class="who">${esc(auth.email)}</span><button class="btn ghost sm" id="out">Sign out</button></header>
    <div class="banner" id="banner" hidden></div>
    <div class="shell"><nav class="side" aria-label="Sections">${VIEWS.concat(Auth.get().role === "admin" ? [["audit", "Audit log"]] : []).map(([k, t]) => `<button data-v="${k}" aria-selected="false">${t}<span class="count" id="c-${k}" hidden></span></button>`).join("")}</nav><main class="main" id="view" tabindex="-1"></main></div>`;
   $("#out").onclick = () => { Auth.clear(); location.reload(); };
@@ -44,14 +44,14 @@ function filterBar(onChange, keys = ["q", "ward", "contractor", "department", "c
 ME.views.overview = async el => {
   const draw = async () => {
     const d = await api("/api/gov/dashboard" + qs(F)), t = d.totals, g = d.gaps;
-    $("#dash").innerHTML = `
+    $("#dash").className = ""; $("#dash").innerHTML = `
     <div class="grid g4">
-      <div class="stat"><b>${t.roadworks}</b><span>Road works in view${t.sample_roadworks ? " (" + t.sample_roadworks + " sample)" : ""}</span></div>
-      <div class="stat"><b>${t.contractors}</b><span>Contractors</span></div>
+      <div class="stat"><b>${t.roadworks.toLocaleString("en-IN")}</b><span>Road works in view${t.sample_roadworks ? " (" + t.sample_roadworks + " sample)" : ""}</span></div>
+      <div class="stat"><b>${t.contractors.toLocaleString("en-IN")}</b><span>Contractors</span></div>
       <div class="stat"><b>${t.works_with_award_amount === 0 ? "–" : crore(t.awarded_amount)}</b><span>Awarded amount (as published)${t.works_with_award_amount === 0 ? "<br>not published in these sources (BBMP open data lists bills and payments only)" : ""}</span></div>
       <div class="stat"><b>${crore(t.paid_amount_recorded)}</b><span>Payments recorded (${t.payments}). Not a measure of completion${t.repeat_payment_records_excluded ? `<br>${t.repeat_payment_records_excluded} repeat record(s), ${crore(t.repeat_payment_amount_excluded)}, counted once` : ""}</span></div>
-      <div class="stat"><b>${t.tenders}</b><span>Tender records linked to these works</span></div>
-      <div class="stat"><b>${t.documents}</b><span>Documents linked to these works</span></div>
+      <div class="stat"><b>${t.tenders.toLocaleString("en-IN")}</b><span>Tender records linked to these works</span></div>
+      <div class="stat"><b>${t.documents.toLocaleString("en-IN")}</b><span>Documents linked to these works</span></div>
       ${t.provisional_works_not_counted ? `<div class="stat warn"><b>${t.provisional_works_not_counted}</b><span>Provisional works (started from a PDF), not in the totals</span></div>` : ""}
       <div class="stat warn"><b>${d.deadlines.past_deadline_no_completion_record}</b><span>Past stated deadline, no completion certificate in records</span></div>
       <div class="stat"><b>${d.deadlines.due_in_30_days}</b><span>Deadlines in the next 30 days</span></div>
@@ -76,11 +76,11 @@ ME.views.overview = async el => {
     <div class="card" style="margin-top:14px"><h3>Deadlines passed with no completion certificate in the records</h3>${table([{ h: "Job number", f: r => esc(r.job_number || "–") }, { h: "Work", cls: "desc", f: r => `<a href="#" data-w="${r.id}">${esc(r.description)}</a>` }, { h: "Stated deadline", f: r => dt(r.deadline) }], d.deadlines.items, { empty: "None in view." })}</div>
     <div class="card" style="margin-top:14px"><h3>Recent imports</h3>${table([{ h: "File", f: r => esc(r.file) + sample(r.sample) }, { h: "Kind", f: r => esc(r.kind) }, { h: "Rows loaded", cls: "right", f: r => r.ok }, { h: "Duplicates skipped", cls: "right", f: r => r.duplicate || 0 }, { h: "When", f: r => dtt(r.at) }], d.imports)}</div>`;
     $$("[data-w]", el).forEach(a => a.onclick = e => { e.preventDefault(); openWork(+a.dataset.w); });
-    const pal = ["#1b4f8f", "#3d7fc4", "#7aa9d8", "#a8610f", "#5b6770", "#0d7a6b", "#b3261e"];
-    chart("ch-ward", { type: "bar", data: { labels: d.works_by_ward.map(x => `${x.number}${x.regime ? " (" + x.regime + (/^\d+$/.test(x.regime) ? "-ward map" : "") + ")" : ""} ${x.name || ""}`.trim().slice(0, 30)), datasets: [{ data: d.works_by_ward.map(x => x.count), backgroundColor: "#1b4f8f" }] }, options: { indexAxis: "y", plugins: { legend: { display: false } } } });
+    const pal = ["#1a73e8", "#4285f4", "#7aa9d8", "#a8610f", "#5b6770", "#0d7a6b", "#d93025"];
+    chart("ch-ward", { type: "bar", data: { labels: d.works_by_ward.map(x => `${x.number}${x.regime ? " (" + x.regime + (/^\d+$/.test(x.regime) ? "-ward map" : "") + ")" : ""} ${x.name || ""}`.trim().slice(0, 30)), datasets: [{ data: d.works_by_ward.map(x => x.count), backgroundColor: "#1a73e8" }] }, options: { indexAxis: "y", plugins: { legend: { display: false } } } });
     chart("ch-status", { type: "doughnut", data: { labels: d.works_by_status.map(x => x.label), datasets: [{ data: d.works_by_status.map(x => x.count), backgroundColor: pal, borderWidth: 2 }] }, options: { plugins: { legend: { position: "bottom" } } } });
-    chart("ch-cat", { type: "bar", data: { labels: d.works_by_category.map(x => label(x.key)), datasets: [{ data: d.works_by_category.map(x => x.count), backgroundColor: "#3d7fc4" }] }, options: { plugins: { legend: { display: false } } } });
-    chart("ch-month", { type: "line", data: { labels: d.works_by_month.map(x => x.month), datasets: [{ data: d.works_by_month.map(x => x.count), borderColor: "#1b4f8f", backgroundColor: "#1b4f8f33", fill: true, tension: .2 }] }, options: { plugins: { legend: { display: false } } } });
+    chart("ch-cat", { type: "bar", data: { labels: d.works_by_category.map(x => label(x.key)), datasets: [{ data: d.works_by_category.map(x => x.count), backgroundColor: "#4285f4" }] }, options: { plugins: { legend: { display: false } } } });
+    chart("ch-month", { type: "line", data: { labels: d.works_by_month.map(x => x.month), datasets: [{ data: d.works_by_month.map(x => x.count), borderColor: "#1a73e8", backgroundColor: "#1a73e833", fill: true, tension: .2 }] }, options: { plugins: { legend: { display: false } } } });
     if (t.sample_roadworks) { const b = $("#banner"); b.hidden = false; b.innerHTML = "Sample data is loaded. Records marked <b>SAMPLE</b> are synthetic, clearly labelled, and are not real government records."; }
   };
   el.innerHTML = `<h1>Overview</h1><p class="muted">Counts follow the filters. Provenance and link status are kept for every record.</p><div id="fb"></div><div id="dash" class="loading">Loading…</div>`;

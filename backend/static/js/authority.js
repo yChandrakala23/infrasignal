@@ -6,7 +6,7 @@ const SEV_ORDER = { high: 0, medium: 1, low: 2 };
 function start(auth) {
   CAN_WRITE = ["authority", "admin"].includes(auth.role);
   document.body.innerHTML = `<header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Authority dashboard</span><span class="spacer"></span>
-   <a class="link" href="/gov">Government monitoring</a><span class="small" style="color:#c3ccd2">${esc(auth.email)} (${esc(auth.role)})</span><button class="btn ghost sm" id="out" style="color:#fff;border-color:#46525b">Sign out</button></header>
+   <a class="link" href="/gov">Government monitoring</a><span class="who">${esc(auth.email)} (${esc(auth.role)})</span><button class="btn ghost sm" id="out">Sign out</button></header>
    <div class="banner" id="banner" hidden></div>
    <div class="shell"><nav class="side" aria-label="Sections">${VIEWS.map(([k, t]) => `<button data-v="${k}" aria-selected="false">${t}</button>`).join("")}</nav><main class="main" id="view" tabindex="-1"></main></div>`;
   $("#out").onclick = () => { Auth.clear(); location.reload(); };
@@ -35,18 +35,23 @@ AV.overview = async el => {
   const o = await api("/api/authority/overview"), t = o.totals, cl = await api("/api/authority/clusters");
   if (t.sample_reports) { const b = $("#banner"); b.hidden = false; b.innerHTML = `${t.sample_reports} reports are <b>synthetic samples</b> (labelled SAMPLE). They are not real complaints.`; }
   el.innerHTML = `<h1>Overview</h1>
-   <div class="grid g4"><div class="stat"><b>${t.reports}</b><span>Reports (${t.last_period} in the last 60 days)</span></div><div class="stat"><b>${t.clusters}</b><span>Issue clusters (${t.high_severity_clusters} high)</span></div>
-   <div class="stat bad"><b>${t.open_alerts}</b><span>Open alerts</span></div><div class="stat warn"><b>${t.clusters_without_government_record}</b><span>Clusters with no government record</span></div></div>
+   <div class="grid g4"><a class="stat" href="#reports" data-go="reports"><b>${t.reports}</b><span>Reports (${t.last_period} in the last 60 days)</span></a><a class="stat" href="#clusters" data-go="clusters"><b>${t.clusters}</b><span>Issue clusters (${t.high_severity_clusters} high)</span></a>
+   <a class="stat bad" href="#alerts" data-go="alerts"><b>${t.open_alerts}</b><span>Open alerts</span></a><a class="stat warn" href="#unmatched" data-go="unmatched"><b>${t.clusters_without_government_record}</b><span>Clusters with no government record</span></a></div>
+   <div class="card" style="margin-top:16px"><h3>Needs attention first</h3><div id="top"></div></div>
    <div class="grid g-main" style="margin-top:14px"><div><div id="ovmap" class="map" style="height:430px"></div><p class="small muted">Circle size follows the number of reports. Colour follows severity.</p></div>
    <div class="grid" style="align-content:start"><div class="card"><h3>Reports per day</h3><div class="chart-box" style="height:180px"><canvas id="c-day"></canvas></div></div>
    <div class="card"><h3>By status</h3><div class="chart-box" style="height:180px"><canvas id="c-st"></canvas></div></div></div></div>
    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Most-reported roads</h3>${table([{ h: "Road", f: r => esc(r.name) }, { h: "Reports", cls: "right", f: r => r.reports }], o.top_roads)}</div>
    <div class="card"><h3>Most-reported wards</h3>${table([{ h: "Ward", f: r => esc(r.ward) }, { h: "Reports", cls: "right", f: r => r.reports }], o.top_wards)}</div></div>
    <p class="small muted">${t.reports_without_road} report(s) are not near any mapped road. They are kept and shown under "All reports".</p>`;
+  $$("[data-go]", el).forEach(a => a.onclick = e => { e.preventDefault(); go(a.dataset.go); });
+  const urgent = [...cl].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count).slice(0, 5);
+  $("#top", el).innerHTML = table([{ h: "Issue", cls: "desc", f: x => `<b>${esc(x.category_label)}</b><br><span class="small muted">${esc(x.road || "unmapped road")}${x.ward ? ", " + esc(x.ward) : ""}</span>` }, { h: "Reports", cls: "right num", f: x => x.count }, { h: "Severity", f: x => sevBadge(x.severity) }, { h: "Latest", f: x => dt(x.last) }, { h: "Government record", f: x => gm(x.gov_match_status) }], urgent, { click: true, empty: "No issue clusters yet." });
+  onRows($("#top", el), urgent, x => openCluster(x.id));
   const map = baseMap("ovmap"); const pts = [];
   cl.forEach(c => { const col = SEV_COLOR[c.severity] || "#5b6770"; L.circle([c.lat, c.lon], { radius: 40 + c.count * 12, color: col, weight: 2, fillOpacity: .25 }).addTo(map).bindTooltip(`#${c.id} ${esc(c.category_label)}: ${c.count} reports`).on("click", () => openCluster(c.id)); pts.push([c.lat, c.lon]); });
   if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
-  chart("c-day", { type: "bar", data: { labels: o.per_day.map(x => x.day.slice(5)), datasets: [{ data: o.per_day.map(x => x.count), backgroundColor: "#b3261e" }] }, options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 8 } } } } });
+  chart("c-day", { type: "bar", data: { labels: o.per_day.map(x => x.day.slice(5)), datasets: [{ data: o.per_day.map(x => x.count), backgroundColor: "#d93025" }] }, options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 8 } } } } });
   chart("c-st", { type: "bar", data: { labels: Object.keys(o.by_status).map(k => STATUS[k] || k), datasets: [{ data: Object.values(o.by_status), backgroundColor: "#4a545c" }] }, options: { indexAxis: "y", plugins: { legend: { display: false } } } });
 };
 

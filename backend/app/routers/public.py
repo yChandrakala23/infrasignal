@@ -272,4 +272,5 @@ def stats(db: Session = Depends(get_db)):
             "roads": q(func.count(m.Road.id)).scalar(), "wards": q(func.count(m.Ward.id)).filter(m.Ward.regime == spatial.primary_regime(db)).scalar(),
             "roadworks_on_record": q(func.count(m.Roadwork.id)).filter(scope.visible_works()).scalar(),
             "by_category": dict(q(m.Report.category, func.count(m.Report.id)).filter(m.Report.is_duplicate.is_(False)).group_by(m.Report.category)),
-            "ward_regime": spatial.primary_regime(db)}
+            "ward_regime": spatial.primary_regime(db),
+            "sample_roadworks": q(func.count(m.Roadwork.id)).filter(scope.visible_works(), m.Roadwork.is_demo.is_(True)).scalar()}

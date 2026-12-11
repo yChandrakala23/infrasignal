@@ -10,13 +10,16 @@ function show(t) {
 tabs.forEach(b => b.onclick = () => { show(b.dataset.t); history.replaceState(null, "", "#" + b.dataset.t); });
 
 /* ---------- public map ---------- */
-const roadColor = n => n >= 3 ? "#b3261e" : n >= 1 ? "#c4781a" : "#5b6770";
+const roadColor = n => n >= 3 ? "#d93025" : n >= 1 ? "#e8710a" : "#80868b";
+let roadTotal = 0;
 async function initPub() {
   if (pubMap) return;
   pubMap = baseMap("pub");
   roadLayer = L.layerGroup().addTo(pubMap); clusterLayer = L.layerGroup().addTo(pubMap);
   pubMap.on("moveend", loadRoads);
-  await Promise.all([loadRoads(), loadReports(), stats()]);
+  $("#reportsOn").onchange = e => e.target.checked ? clusterLayer.addTo(pubMap) : pubMap.removeLayer(clusterLayer);
+  await stats();
+  await Promise.all([loadRoads(), loadReports()]);
   $("#wardsOn").onchange = async e => {
     if (!e.target.checked) { if (wardLayer) pubMap.removeLayer(wardLayer); return; }
     const g = await api("/api/public/wards");
@@ -27,24 +30,31 @@ async function initPub() {
 }
 async function stats() {
   const s = await api("/api/public/stats");
-  if (s.sample_reports) { const b = $("#banner"); b.hidden = false; b.innerHTML = `Demonstration mode: ${s.sample_reports} of the ${s.reports} reports are <b>synthetic samples</b>, and government records are sample records. They are labelled and are not real.`; }
-  $("#mapnote").textContent = `${s.roads} roads mapped, ${s.roadworks_on_record} government work records loaded, ${s.wards} wards (${s.ward_regime || "none"} regime).`;
+  roadTotal = s.roads;
+  const notes = [];
+  if (s.sample_reports) notes.push(`${s.sample_reports} of the ${s.reports} reports are <b>synthetic samples</b>`);
+  if (s.sample_roadworks) notes.push(`${s.sample_roadworks} of the ${s.roadworks_on_record} government work records are <b>samples</b>`);
+  if (notes.length) { const b = $("#banner"); b.hidden = false; b.innerHTML = `Demonstration data: ${notes.join(" and ")}. They are labelled and are not real.`; }
+  $("#kpis").innerHTML = [[s.reports, "citizen reports"], [s.clusters, "report groups"], [s.roadworks_on_record, "government works"]]
+    .map(([v, t]) => `<div><b>${v.toLocaleString("en-IN")}</b><span>${t}</span></div>`).join("");
 }
 let roadReq = 0;
 async function loadRoads() {
-  const my = ++roadReq, b = pubMap.getBounds();
+  const my = ++roadReq, b = pubMap.getBounds(), note = $("#mapnote");
+  if (roadTotal > 600 && pubMap.getZoom() < 15) { roadLayer.clearLayers(); note.textContent = `Zoom in to see individual roads (${roadTotal.toLocaleString("en-IN")} mapped).`; return; }
+  note.textContent = roadTotal ? `${roadTotal.toLocaleString("en-IN")} roads mapped.` : "No road map is loaded yet.";
   const g = await api("/api/public/roads?bbox=" + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(","));
   if (my !== roadReq) return;
   roadLayer.clearLayers();
   L.geoJSON(g, {
-    style: f => ({ color: roadColor(f.properties.reports), weight: f.properties.reports ? 6 : 4, opacity: 0.85 }),
+    style: f => ({ color: roadColor(f.properties.reports), weight: f.properties.reports ? 5 : 3, opacity: f.properties.reports ? 0.9 : 0.6 }),
     onEachFeature: (f, l) => { const p = f.properties; l.bindTooltip(`${esc(p.name)}${p.ward ? ", ward " + esc(p.ward) : ""}: ${p.reports} report(s) on this segment`, { sticky: true }); l.on("click", () => openRoad(p.road_id)); },
   }).addTo(roadLayer);
 }
 async function loadReports() {
   const j = await api("/api/public/map");
   clusterLayer.clearLayers();
-  j.clusters.forEach(c => L.circle([c.lat, c.lon], { radius: 35 + c.count * 8, color: "#b3261e", weight: 2, fillOpacity: 0.18 }).addTo(clusterLayer)
+  j.clusters.forEach(c => L.circleMarker([c.lat, c.lon], { radius: 8 + Math.min(c.count, 10), color: "#d93025", weight: 2, fillOpacity: 0.3 }).addTo(clusterLayer)
     .bindPopup(`<b>${esc(CAT[c.category] || c.category)}</b><br>${c.count} similar reports${c.road ? " on " + esc(c.road) : ""}<br>First ${dt(c.first)}, latest ${dt(c.last)}<br>Status: ${esc(STATUS[c.status] || c.status)}<br><span class="small">Reported by citizens, not confirmed.</span>`));
   j.reports.forEach(r => L.circleMarker([r.lat, r.lon], { radius: 5, color: "#0d7a6b", weight: 2, fillOpacity: 0.7, dashArray: "2 3" }).addTo(clusterLayer)
     .bindPopup(`${esc(CAT[r.category] || r.category)}<br>${dt(r.date)}${r.demo ? '<br><span class="badge b-sample">SAMPLE</span>' : ""}`));
@@ -82,7 +92,6 @@ async function initPick() {
   $("#cat").innerHTML = cats.map(c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("");
   pickMap = baseMap("pick");
   pickMap.on("click", e => setPin(e.latlng.lat, e.latlng.lng, null));
-  api("/api/public/roads").then(g => L.geoJSON(g, { style: { color: "#5b6770", weight: 3, opacity: .55 }, interactive: false }).addTo(pickMap));
 }
 async function setPin(lat, lon, acc) {
   pos = { lat, lon, acc };
