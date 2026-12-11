@@ -38,8 +38,8 @@ InfraSignal dashcam: citizens upload dashcam footage, YOLOv8n detects road damag
     from huggingface_hub import hf_hub_download
     import shutil, os
     path = hf_hub_download('dronefreak/rdd2022-yolov8n', 'best.pt')
-    os.makedirs('C:/Users/Kartik/dashcam_weights', exist_ok=True)
-    shutil.copy(path, 'C:/Users/Kartik/dashcam_weights/yolov8n-rdd2022.pt')
+    os.makedirs('./models', exist_ok=True)
+    shutil.copy(path, './models/yolov8n-rdd2022.pt')
 
 ### 3. Create .env
 
@@ -49,7 +49,7 @@ Note the officer password printed - you need it to log in.
 
 ### 4. Add dashcam config to .env
 
-    DASHCAM_MODEL_PATH=C:\Users\Kartik\dashcam_weights\yolov8n-rdd2022.pt
+    DASHCAM_MODEL_PATH=./models/yolov8n-rdd2022.pt
     DASHCAM_MODEL_VERSION=yolov8n-rdd2022-dronefreak
     DASHCAM_MIN_CONFIDENCE=0.01
     DASHCAM_DEDUPE_RADIUS_M=10
@@ -61,7 +61,7 @@ Note the officer password printed - you need it to log in.
 
 Run these in PowerShell before starting uvicorn:
 
-    $env:DASHCAM_MODEL_PATH = "C:\Users\Kartik\dashcam_weights\yolov8n-rdd2022.pt"
+    $env:DASHCAM_MODEL_PATH = "./models/yolov8n-rdd2022.pt"
     $env:DASHCAM_MIN_CONFIDENCE = "0.01"
     python -m uvicorn app.main:app --reload
 
