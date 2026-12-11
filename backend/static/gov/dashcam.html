@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -233,7 +233,24 @@ function toast(msg, err) {
   setTimeout(() => t.remove(), err ? 6000 : 3000);
 }
 
-function getToken() { return localStorage.getItem("token"); }
+function getToken() {
+  // Read token from sessionStorage using the same key pattern as common.js
+  // common.js stores auth at "is_auth_" + sanitized pathname
+  // Try the gov page key first (is_auth_gov), then any is_auth_ key
+  const govKey = "is_auth_gov";
+  try {
+    const a = JSON.parse(sessionStorage.getItem(govKey));
+    if (a && a.token) return a.token;
+  } catch {}
+  // Fallback: scan all sessionStorage keys
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const k = sessionStorage.key(i);
+    if (k && k.startsWith("is_auth_")) {
+      try { const a = JSON.parse(sessionStorage.getItem(k)); if (a && a.token) return a.token; } catch {}
+    }
+  }
+  return null;
+}
 
 async function apiFetch(path, opts = {}) {
   const token = getToken();
@@ -263,11 +280,7 @@ async function apiFetch(path, opts = {}) {
   return data;
 }
 
-/* ── Auth check: redirect to /gov if no token ── */
-(function checkAuth() {
-  const token = getToken();
-  if (!token) { window.location.href = "/gov"; }
-})();
+/* ── Auth check: handled by apiFetch (401 → redirect to /gov) ── */
 
 /* ── State ── */
 let detections = [];
@@ -438,7 +451,7 @@ async function reviewDetection(id, action) {
 
 /* ── Build query string from filters ── */
 function filterParams() {
-  const p = new URLSearchParams({ page_size: "200" });
+  const p = new URLSearchParams({ page_size: "100" });
   const status    = $("#f-status").value;
   const dateFrom  = $("#f-date-from").value;
   const dateTo    = $("#f-date-to").value;
@@ -491,7 +504,11 @@ $("#btn-reset").addEventListener("click", () => {
 
 /* ── Sign out ── */
 $("#btn-signout").addEventListener("click", () => {
-  localStorage.removeItem("token");
+  // Clear the sessionStorage auth key (same pattern as common.js Auth.clear)
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const k = sessionStorage.key(i);
+    if (k && k.startsWith("is_auth_")) sessionStorage.removeItem(k);
+  }
   window.location.href = "/gov";
 });
 
