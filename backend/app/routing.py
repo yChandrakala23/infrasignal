@@ -463,13 +463,20 @@ def plan(db: Session, start, end, max_routes=3, provider="auto"):
 
     ids = {i["road_id"] for i in issues if i.get("road_id")}
     names = dict(db.query(m.Road.id, m.Road.name).filter(m.Road.id.in_(ids))) if ids else {}
+    D = m.DashcamDetection
+    cams = [{"id": d.id, "lat": d.lat, "lon": d.lon, "category": d.damage_class, "sample": bool(d.is_demo)}
+            for d in db.query(D).filter(D.status == "confirmed", D.lat.between(min(start[0], end[0]) - pad, max(start[0], end[0]) + pad),
+                                        D.lon.between(min(start[1], end[1]) - pad, max(start[1], end[1]) + pad))]
+    cam_index = IssueIndex(cams, lat0, lon0)
     routes = []
     for c in sorted(cands, key=lambda c: c["duration_s"]):
         issues_here = _summarise(index.along(c["coords"]), c["distance_m"], names)
         simple = LineString(c["coords"]).simplify(0.00002)  # ~2 m, keeps the response small; scoring used the full line
         routes.append({"duration_min": round(c["duration_s"] / 60, 1), "distance_km": round(c["distance_m"] / 1000, 2), "issues": issues_here,
                        "geometry": {"type": "LineString", "coordinates": [[round(x, 5), round(y, 5)] for x, y in simple.coords]},
-                       "source": c["source"], "via": c.get("via")})
+                       "source": c["source"], "via": c.get("via"),
+                       "dashcam": [{"lat": round(h["lat"], 5), "lon": round(h["lon"], 5), "damage_class": h["category"],
+                                    "km_from_start": round(h["along_m"] / 1000, 2), "sample": h["sample"]} for h in cam_index.along(c["coords"])]})
     for i, r in enumerate(routes):
         r["id"] = "ABC"[i]
     fastest = routes[0]

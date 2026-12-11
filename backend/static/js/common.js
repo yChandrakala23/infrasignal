@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = v => v == null || v === "" ? "–" : "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 });
-const crore = v => v == null ? "–" : v >= 1e7 ? "₹" + (v / 1e7).toFixed(2) + " cr" : v >= 1e5 ? "₹" + (v / 1e5).toFixed(1) + " lakh" : inr(v);
+const crore = v => v == null ? "–" : v >= 1e7 ? "₹" + (v / 1e7).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " cr" : v >= 1e5 ? "₹" + (v / 1e5).toFixed(1) + " lakh" : inr(v);
 const dt = v => v ? new Date(v.endsWith && !/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v + "Z" : v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "–";
 const dtt = v => v ? new Date(v.endsWith && !/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v + "Z" : v).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
 const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
@@ -80,8 +80,8 @@ function baseMap(el, opts = {}) {
   return map;
 }
 const CAT_COLOR = { pothole: "#b3261e", damaged_road: "#c4581a", cracks: "#8a6d00", waterlogging: "#1b6fa8", incomplete_work: "#6b3fa0", recurring: "#a1306b", footpath: "#2d7a3e", service_lane: "#4a545c", other: "#4a545c" };
-const SEV_COLOR = { high: "#b3261e", medium: "#c4781a", low: "#5b6770" };
-function chartDefaults() { if (window.Chart) { Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = getComputedStyle(document.body).color; Chart.defaults.maintainAspectRatio = false; } }
+const SEV_COLOR = { high: "#d93025", medium: "#e8710a", low: "#80868b" };
+function chartDefaults() { if (window.Chart) { Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = getComputedStyle(document.body).color; Chart.defaults.maintainAspectRatio = false; Chart.defaults.elements.bar.borderRadius = 4; Chart.defaults.scale.grid.color = "rgba(128,134,139,.18)"; Chart.defaults.scale.border = { display: false }; } }
 const charts = {};
 function chart(id, cfg) { const el = document.getElementById(id); if (!el || !window.Chart) return; if (charts[id]) charts[id].destroy(); chartDefaults(); if (cfg && cfg.options && cfg.options.indexAxis === 'y') {  // horizontal bars: show every label
     cfg.options.scales = cfg.options.scales || {}; const y = cfg.options.scales.y = cfg.options.scales.y || {};

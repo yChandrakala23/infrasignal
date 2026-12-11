@@ -90,6 +90,14 @@ Your data stays in `backend\infrasignal.db`. To start over, stop the server, del
 
 ---
 
+**Real road map (recommended).** Route planning and road search need real centrelines. Load an OpenStreetMap export once, after `setup_demo`:
+`python scripts\load_roads.py --file path\to\roads.geojson --source "OpenStreetMap contributors (ODbL)"`. A Bengaluru export is on the
+`person2-data-integration` branch (`backend/data/external/bengaluru_osm_roads.geojson.gz`; unzip it first).
+
+**Dashcam detection** (`/gov#dashcam`) needs `pip install -r backend\requirements-dashcam.txt` and trained weights in `DASHCAM_MODEL_PATH` (`docs/dashcam.md`).
+
+---
+
 ## 2. Everyday tasks
 
 All commands are run from the `backend` folder with the virtual environment active (`(.venv)` at the start of the prompt).

@@ -59,7 +59,7 @@ def test_every_third_party_import_in_the_app_is_a_declared_runtime_requirement()
                 if n not in sys.stdlib_module_names and n != "app":
                     need.add(dist.get(n, n).lower().replace("_", "-"))
     have = declared(ROOT / "requirements.txt")
-    optional = {"sentence-transformers"}  # documented optional extra (SEMANTIC_BACKEND=sbert)
+    optional = {"sentence-transformers", "cv2", "ultralytics"}  # documented optional extras (SEMANTIC_BACKEND=sbert, requirements-dashcam.txt)
     missing = sorted(n for n in need - have - optional)
     assert not missing, f"imported by the app but not in requirements.txt: {missing}"
 
