@@ -12,6 +12,12 @@ Reading the table
   - A description that wraps onto the next row (empty item number and no numbers) is joined to the item above.
   - Section headings are skipped; "Sub total" / "Total" / "Grand total" rows are stored as such and checked.
 
+Excel BOQs (.xlsx / .xls)
+  KPPP and most e-procurement portals publish the BOQ as a spreadsheet, not a PDF. Each sheet is read cell by cell (exact values,
+  no table detection needed); the header row is looked for in the first rows of the sheet, because portal BOQs put the work name,
+  tender number and bidder fields above the table. Formula cells are read from the values Excel saved with the file: a sheet
+  saved by a program that does not compute formulas has no such values, and its amounts are reported as not read.
+
 Checking the arithmetic (nothing is silently corrected)
   calc_total = quantity x unit_rate. When the printed amount differs by more than rounding, the item is flagged 'mismatch'
   and both numbers are kept. A printed total is compared with the sum of the printed item amounts (or of the printed
@@ -43,9 +49,10 @@ def clean(s):
 
 def classify_header(cell):
     c = re.sub(r"[^a-z]", "", clean(cell).lower().replace("₹", "rs"))
-    if not c:
+    if not c or "words" in c:  # "Total amount in words" is a text column, not the amount
         return None
-    if c in ("unitrate", "rateperunit") or ("rate" in c and "unit" in c) or c.startswith("rate"):
+    if (c in ("unitrate", "rateperunit") or ("rate" in c and "unit" in c) or c.startswith("rate")
+            or c.startswith(("estimatedrate", "basicrate", "quotedrate", "sanctionedrate", "srrate"))):
         return "unit_rate"
     if c.startswith(("desc", "particular", "nameofitem", "itemofwork")) or "description" in c:
         return "description"
@@ -169,12 +176,15 @@ def _parse_table(rows, state, page_no, table_index, method):
                 continue
             if all(re.fullmatch(r"\(?\s*(rs\.?|₹|in rs\.?|nos\.?)?\s*\)?", v, re.I) for v in cells.values()) :
                 continue
+            vals = [v for v in cells.values() if v]
+            if len(vals) >= 3 and all(re.fullmatch(r"\d{1,2}", v) for v in vals) and [int(v) for v in vals] == list(range(int(vals[0]), int(vals[0]) + len(vals))):
+                continue  # the "1 2 3 4 5" row printed under a header to number its columns
             desc = cells.get("description", "")
             label = desc or cells.get("item_no", "")
             qty_s, rate_s, tot_s, unit = cells.get("quantity", ""), cells.get("unit_rate", ""), cells.get("total", ""), cells.get("unit", "")
             has_num = any(v for v in (qty_s, rate_s, tot_s, unit))
             base = {"page": page_no, "table_index": table_index, "row_index": ri + bi * 1000, "method": method, "raw": [clean(c) for c in r],
-                    "confidence": 0.9 if method.startswith("pymupdf_table") else 0.8 if method.startswith("pdfplumber") else 0.7}
+                    "confidence": 0.95 if method.startswith("excel") else 0.9 if method.startswith("pymupdf_table") else 0.8 if method.startswith("pdfplumber") else 0.7}
             if TOTAL_ROW.match(label) or TOTAL_ROW.match(cells.get("item_no", "")):
                 kind = "subtotal" if re.match(r"\s*(sub|carried|brought|c/o|b/f)", label or cells.get("item_no", ""), re.I) else "total"
                 items.append({**base, "row_kind": kind, "item_no": None, "description": clean(label), "unit": None, "quantity": None, "unit_rate": None,
@@ -219,8 +229,59 @@ def _score(items):
     return (good - bad, good)
 
 
+XLS_MAGIC, ZIP_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"PK\x03\x04"
+
+
+def is_spreadsheet(path):
+    with open(path, "rb") as f:
+        head = f.read(8)
+    return head.startswith(XLS_MAGIC) or head.startswith(ZIP_MAGIC)
+
+
+def _sheet_cell(v):
+    import math
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return ""
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        return str(int(v))
+    if hasattr(v, "isoformat"):
+        return v.isoformat()[:10]
+    return clean(v)
+
+
+def extract_boq_sheet(path):
+    """Excel BOQ -> the same result shape as extract_boq. 'page' is the sheet number (1 = first sheet)."""
+    import pandas as pd
+    with open(path, "rb") as f:
+        engine = "xlrd" if f.read(8).startswith(XLS_MAGIC) else "openpyxl"
+    try:
+        sheets = pd.read_excel(path, sheet_name=None, header=None, dtype=object, engine=engine)
+    except Exception as e:
+        raise ValueError(f"The BOQ spreadsheet could not be read ({type(e).__name__}). Save it again as .xlsx.")
+    out, strategies, warnings, names = [], {}, [], []
+    for sno, (name, df) in enumerate(sheets.items(), start=1):
+        names.append(str(name))
+        rows = [[_sheet_cell(v) for v in r] for r in df.itertuples(index=False)]
+        hdr = next((i for i, r in enumerate(rows[:60]) if header_map(r)), None)
+        if hdr is None:
+            continue
+        got = _parse_table(rows[hdr:], {}, sno, 0, "excel_sheet")
+        if got:
+            strategies[sno] = "excel_sheet"
+            out += got
+    item_rows = [i for i in out if i["row_kind"] == "item"]
+    if not out:
+        warnings.append("No sheet has a BOQ table with a recognisable header (description plus quantity / rate / amount).")
+    elif item_rows and all(i.get("total_amount") is None for i in item_rows):
+        warnings.append("The amount column is empty in every row. If it holds formulas, the file was saved without their values: "
+                        "open it in Excel or LibreOffice, save it, and upload it again.")
+    return {"items": out, "pages": len(sheets), "strategies": strategies, "warnings": warnings, "sheets": names}
+
+
 def extract_boq(path):
-    """-> {"items": [...], "pages": n, "strategies": {page: method}, "warnings": [...]}"""
+    """-> {"items": [...], "pages": n, "strategies": {page: method}, "warnings": [...]}. Spreadsheets go to extract_boq_sheet."""
+    if is_spreadsheet(path):
+        return extract_boq_sheet(path)
     import fitz
     doc = fitz.open(path)
     out, strategies, warnings = [], {}, []

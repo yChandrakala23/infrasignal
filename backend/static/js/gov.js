@@ -1,6 +1,6 @@
 const ME = { views: {} };
 
-const VIEWS = [["overview", "Overview"], ["works", "Works"], ["documents", "Documents"], ["matching", "Matching review"], ["webcrawl", "Live web collection"], ["collection", "Collected data"], ["imports", "Import data"], ["roads", "Roads"], ["contractors", "Contractors"], ["evaluation", "Evaluation"]];
+const VIEWS = [["overview", "Overview"], ["works", "Works"], ["documents", "Documents"], ["kppp", "KPPP tenders & BOQ"], ["matching", "Matching review"], ["webcrawl", "Live web collection"], ["collection", "Collected data"], ["imports", "Import data"], ["roads", "Roads"], ["contractors", "Contractors"], ["evaluation", "Evaluation"]];
 let OPTS = null, F = {};
 
 function start(auth) {
@@ -404,6 +404,70 @@ ME.views.imports = async el => {
   };
 };
 
+
+/* ---------- KPPP tenders and their BOQs ---------- */
+const BOQ_CMP = { consistent: ["b-ok", "BOQ matches estimate"], differs: ["b-bad", "BOQ differs from estimate"], cannot_compare: ["b-inferred", "Cannot compare"] };
+const KF = { q: "", only: "", hide_sample: "", page: 1 };
+ME.views.kppp = async el => {
+  const [st, list] = await Promise.all([api("/api/gov/kppp/status"), api("/api/gov/kppp/tenders?" + new URLSearchParams(KF))]);
+  el.innerHTML = `<h1>KPPP tenders &amp; BOQ</h1>
+   <p class="muted">Tenders from the Karnataka Public Procurement Portal (<a href="${esc(st.portal)}" target="_blank" rel="noopener">kppp.karnataka.gov.in</a>) and their Bills of Quantities. ${esc(st.note)}</p>
+   <div class="grid g3">
+    <div class="card"><h3>1. Import a KPPP tender list</h3><p class="small muted">Search tenders on KPPP, save the result list (CSV, Excel or the page as HTML) and load it here.</p>
+     <input id="kf" type="file" accept=".csv,.xlsx,.xls,.html,.htm"><label for="ku">Search page link (optional)</label><input id="ku" placeholder="https://kppp.karnataka.gov.in/…"><button class="btn" id="kgo" style="margin-top:8px">Import list</button></div>
+    <div class="card"><h3>2. Official data feed</h3><p class="small">${st.feed_configured ? `Configured: <code>${esc(st.feed_url)}</code>${st.feed_has_key ? " (with key)" : ""}` : `<span class="badge b-neutral">Not configured</span> Set <code>KPPP_FEED_URL</code> in .env when access is granted.`}</p>
+     ${st.feed_configured && Auth.get().role === "admin" ? '<button class="btn" id="ksync">Fetch feed now</button>' : ""}
+     <label for="kj">Or upload feed records (JSON / CSV)</label><input id="kj" type="file" accept=".json,.csv"><button class="btn ghost sm" id="kjgo" style="margin-top:8px">Import records</button></div>
+    <div class="card"><h3>3. Attach BOQs</h3><p class="small muted">Open a tender below and attach the BOQ downloaded from its KPPP page (.xls, .xlsx or .pdf). Items are checked and the total is compared with the estimated value.</p>
+     <p class="small"><b>${st.kppp_tenders}</b> KPPP tenders, <b>${st.boq_documents_linked}</b> BOQs attached.</p></div>
+   </div><div id="kres"></div>
+   <div class="filters" style="margin-top:14px"><div><label for="kq">Search</label><input id="kq" value="${esc(KF.q)}" placeholder="Tender number, title, department"></div>
+    <div><label for="ko">Show</label><select id="ko"><option value="">All</option><option value="with_boq"${KF.only === "with_boq" ? " selected" : ""}>With BOQ</option><option value="without_boq"${KF.only === "without_boq" ? " selected" : ""}>Without BOQ</option></select></div>
+    <div><label for="ks">Records</label><select id="ks"><option value="">All, including SAMPLE</option><option value="true"${KF.hide_sample ? " selected" : ""}>Real records only</option></select></div></div>
+   <p class="small muted">${list.total} tenders</p>
+   ${table([{ h: "Tender number", f: t => `<a href="#" data-kt="${t.id}">${esc(t.tender_id || "#" + t.id)}</a>${sample(t.sample)}` }, { h: "Title", cls: "desc", f: t => esc(t.title || "") },
+     { h: "Department", cls: "desc", f: t => esc(t.department || "") }, { h: "Published", f: t => dt(t.published_date) }, { h: "Closes", f: t => dt(t.closing_date) },
+     { h: "Estimated", cls: "right", f: t => inr(t.estimated_value) }, { h: "Status", f: t => esc(t.status || "") }, { h: "Source", cls: "desc", f: t => `<span class="small">${esc(t.source || "")}</span>` },
+     { h: "BOQ", f: t => t.boq_documents ? `<span class="badge b-ok">${t.boq_documents}</span>` : '<span class="muted">–</span>' }], list.items, { empty: "No KPPP tenders yet. Import a tender list exported from KPPP." })}
+   <div class="row" style="margin-top:8px">${KF.page > 1 ? '<button class="btn ghost sm" id="kprev">Previous</button>' : ""}${KF.page * 50 < list.total ? '<button class="btn ghost sm" id="knext">Next</button>' : ""}</div>`;
+  const reload = () => ME.views.kppp(el);
+  const done = (j, what) => { $("#kres").innerHTML = `<div class="notice ok"><b>${what}: ${j.ok} of ${j.total} tenders loaded.</b> Already known: ${j.duplicate_rows}. Failed: ${j.failed}. New links to works: ${j.tender_links}.${j.note ? "<br>" + esc(j.note) : ""}</div>${j.errors.length ? `<pre class="json">${esc(JSON.stringify(j.errors, null, 1))}</pre>` : ""}`; };
+  $("#kgo").onclick = async () => { const f = $("#kf").files[0]; if (!f) return toast("Choose the exported file first", true);
+    try { const j = await api("/api/gov/kppp/import", { method: "POST", form: { file: f, source_url: $("#ku").value } }); await reload(); done(j, "Imported"); } catch (e) { toast(e.message, true); } };
+  $("#kjgo").onclick = async () => { const f = $("#kj").files[0]; if (!f) return toast("Choose a JSON or CSV file first", true);
+    try { const j = await api("/api/gov/kppp/feed/upload", { method: "POST", form: { file: f } }); await reload(); done(j, "Feed records"); } catch (e) { toast(e.message, true); } };
+  if ($("#ksync")) $("#ksync").onclick = async () => { $("#ksync").disabled = true;
+    try { const j = await api("/api/gov/kppp/sync", { method: "POST" }); await reload(); done(j, "Feed"); } catch (e) { toast(e.message, true); $("#ksync").disabled = false; } };
+  let tmr; $("#kq").oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { KF.q = $("#kq").value; KF.page = 1; reload(); }, 400); };
+  $("#ko").onchange = () => { KF.only = $("#ko").value; KF.page = 1; reload(); };
+  $("#ks").onchange = () => { KF.hide_sample = $("#ks").value; KF.page = 1; reload(); };
+  if ($("#kprev")) $("#kprev").onclick = () => { KF.page--; reload(); };
+  if ($("#knext")) $("#knext").onclick = () => { KF.page++; reload(); };
+  $$("[data-kt]", el).forEach(a => a.onclick = e => { e.preventDefault(); openKpppTender(+a.dataset.kt, reload); });
+};
+
+async function openKpppTender(id, after) {
+  const t = await api("/api/gov/kppp/tenders/" + id);
+  const cmp = c => { const [cls, txt] = BOQ_CMP[c.status] || ["b-neutral", label(c.status)]; const s = c.summary;
+    return `<div class="card" style="margin-top:8px"><p><b>${esc(c.filename)}</b> <span class="badge ${cls}">${txt}</span></p>
+     <p class="small">BOQ total (${esc(c.boq_total_basis)}): <b>${inr(c.boq_total)}</b> · estimated value: <b>${inr(c.estimated_value)}</b>${c.difference != null ? ` · difference ${inr(c.difference)} (${c.difference_pct > 0 ? "+" : ""}${c.difference_pct}%)` : ""}${c.awarded_value ? ` · awarded ${inr(c.awarded_value)}${c.award_vs_boq_pct != null ? ` (${c.award_vs_boq_pct > 0 ? "+" : ""}${c.award_vs_boq_pct}% vs BOQ)` : ""}` : ""}</p>
+     <p class="small muted">${esc(c.note || "")} ${s.items} items${s.mismatches ? `, <span class="badge b-bad">${s.mismatches} do not add up</span>` : ""}${s.incomplete ? `, ${s.incomplete} cannot be checked` : ""}.</p>
+     <button class="btn ghost sm" data-kd="${c.document_id}">Open BOQ items</button></div>`; };
+  const dr = drawer(`<h2 style="padding-right:70px">${esc(t.tender_id || "Tender #" + t.id)}${sample(t.sample)}</h2><p>${esc(t.title || "")}</p>
+   <p class="small">${esc(t.department || "")}${t.status ? ` · ${esc(t.status)}` : ""} · published ${dt(t.published_date)} · closes ${dt(t.closing_date)}<br>
+    Estimated ${inr(t.estimated_value)}${t.awarded_value ? ` · awarded ${inr(t.awarded_value)}` : ""}${t.contractor ? ` to ${esc(t.contractor)}` : ""}${t.url ? ` · <a href="${esc(t.url)}" target="_blank" rel="noopener">KPPP page</a>` : ""}</p>
+   <p class="small">${t.works.length ? "Linked works: " + t.works.map(w => `#${w.roadwork_id} (${esc(w.link_status)})`).join(", ") : '<span class="muted">Not linked to a work yet.</span>'}</p>
+   <h3 style="margin-top:14px">Bill of quantities</h3>${t.boq.length ? t.boq.map(cmp).join("") : '<p class="muted small">No BOQ attached yet.</p>'}
+   <div class="card" style="margin-top:10px"><label for="kb">Attach BOQ (.xls, .xlsx or .pdf from the tender's KPPP page)</label><input id="kb" type="file" accept=".xls,.xlsx,.pdf">
+    <label for="kbu">Download link (optional)</label><input id="kbu" placeholder="https://kppp.karnataka.gov.in/…"><button class="btn" id="kbgo" style="margin-top:8px">Attach and check</button></div>`);
+  $("#kbgo", dr).onclick = async () => { const f = $("#kb", dr).files[0]; if (!f) return toast("Choose the BOQ file first", true);
+    $("#kbgo", dr).disabled = true;
+    try { const r = await api(`/api/gov/kppp/tenders/${id}/boq`, { method: "POST", form: { file: f, download_url: $("#kbu", dr).value } });
+      toast(r.created ? `BOQ attached: ${r.items} items read` : "This BOQ file was already stored; it is now linked");
+      (r.warnings || []).forEach(w => toast(w, true)); await openKpppTender(id, after); if (after) after();
+    } catch (e) { toast(e.message, true); $("#kbgo", dr).disabled = false; } };
+  $$("[data-kd]", dr).forEach(b => b.onclick = () => openDoc(+b.dataset.kd));
+}
 
 /* ---------- collected data (BBMP open data, automatic collection) ---------- */
 const CF = { fiscal_year: "", ward: "", contractor: "" };

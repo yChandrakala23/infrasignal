@@ -10,7 +10,7 @@ GBA application**. Status as of 13 Nov 2026 (round 5).
 | **OpenCity** (data.opencity.in) | CKAN portal: public JSON API (`package_show`, `package_search`) plus CSV downloads with ETag / Last-Modified. 145 BBMP datasets. | **Real data retrieved and imported.** 7 work-order and payment CSVs (2024-25: 198, 225, 243 ward maps; 2025-26: 198, 225, 243, common), 17,233 rows: **17,232 imported, 1 rejected** (negative net amount in the source). BBMP tenders 2017-18: **6,842 imported, 0 failed**. Second run: all 7 files answered `304 Not Modified`, **0 duplicates**. |
 | **GBA / BBMP website** (bbmp.gov.in) | React app. Static HTML has no links; 89 PDF links are compiled into `/static/js/main.*.js`. `robots.txt` allows all. | Structure read live. 2 real PDFs retrieved and processed (123-page tender document, Tender ID GBA/2025-26/SE0022 extracted; 4-page scanned notification read by OCR). |
 | **BBMP IFMS Works Bill Public View** (accounts.bbmp.gov.in/PublicView) | Public search, no login, no CAPTCHA. Grid filled from JSON service `vss00CvStatusData.php?pAction=LoadPaymentGridData` (fields: bill id, ward/division, job code, name of work, bill details, amount). | **No data: the portal's own server error.** Every request answered HTTP 500 with an empty body, including the requests the page makes itself when it loads. Collector built against the page's declared fields; it reports the 500 and stores nothing. |
-| **KPPP** (kppp.karnataka.gov.in) | Angular app; "Search Tenders" requires a CAPTCHA. | **Not automated** (CAPTCHAs are not bypassed). KPPP exports can be imported by hand (Import data > Tenders). OpenCity's `bbmp-tenders` dataset is used instead. |
+| **KPPP** (kppp.karnataka.gov.in) | Angular app; "Search Tenders" requires a CAPTCHA. | **Search not automated** (CAPTCHAs are not bypassed). KPPP integration (`app/kppp.py`, `/api/gov/kppp/*`, see `docs/KPPP_BOQ.md`): tender lists exported from KPPP are imported with KPPP's own column names; an official feed is read when `KPPP_FEED_URL` is set; BOQ spreadsheets (.xls/.xlsx) or PDFs are attached to a tender, checked line by line and compared with the estimated value. OpenCity's `bbmp-tenders` dataset is also used. |
 | **IFMS documentation** (site.bbmp.gov.in) | Legacy site. | **Did not respond** (timed out after 21 s, also from a normal browser). |
 
 **How the real data got in.** Both the build environment and the Linux shell on the developer's PC block government hosts by network
@@ -90,7 +90,7 @@ Details, numbers and limits are in `docs/AI_FEATURES.md`. In short:
 * GBA 369-ward map (published as KML on OpenCity; not yet loaded).
 * Real citizen complaints: none exist yet. The 85 complaints available for demonstration are **synthetic, labelled SAMPLE**.
 * Security review, HTTPS, persistent rate limiting, backups, legal basis for personal data, accessibility audit, load testing.
-* KPPP tender search (CAPTCHA) and IFMS (server error) cannot be automated now.
+* KPPP tender search (CAPTCHA) and IFMS (server error) cannot be automated now. KPPP data comes in by export file, BOQ upload, or an official feed once access is granted (`KPPP_FEED_URL`).
 
 ## Known limitations
 
