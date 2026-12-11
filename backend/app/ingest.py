@@ -39,21 +39,27 @@ SYN = {
     "completion_deadline": ["completion deadline", "completion date", "date of completion", "due date", "stipulated completion date"],
     "data_status": ["data status"],
 }
-TENDER_SYN = {
-    "tender_id": ["tender id", "tender no", "tender number", "nit no", "nit number", "tender reference"],
+TENDER_SYN = {  # includes the column names of KPPP (kppp.karnataka.gov.in) tender lists and of its JSON field names split into words
+    "tender_id": ["tender id", "tender no", "tender number", "nit no", "nit number", "tender reference", "tender ref no",
+                  "tender reference number", "tender reference no"],
     "job_number": ["bbmp job number", "job number", "job no"],
-    "title": ["title", "tender title", "name of work", "work description", "description", "tender description"],
-    "department": ["department", "dept", "division"],
+    "title": ["title", "tender title", "name of work", "work description", "description", "tender description", "name of the work",
+              "tender name", "work name"],
+    "department": ["department", "dept", "division", "department name", "dept name", "procuring entity", "tender inviting authority",
+                   "organisation name", "organization name"],
     "category": ["category", "work category", "type of work"],
-    "published_date": ["published date", "publish date", "publication date", "published on"],
-    "closing_date": ["closing date", "bid closing date", "last date", "due date"],
-    "award_date": ["award date", "date of award"],
-    "estimated_value": ["estimated value", "estimated cost", "tender value", "estimate"],
-    "awarded_value": ["awarded value", "awarded amount", "accepted amount", "contract value"],
-    "status": ["status", "tender status"],
-    "contractor": ["contractor", "awarded to", "bidder", "successful bidder"],
-    "location": ["location", "place of work", "site"],
-    "url": ["url", "link", "tender url"],
+    "published_date": ["published date", "publish date", "publication date", "published on", "nit published date",
+                       "tender published date", "bid start date"],
+    "closing_date": ["closing date", "bid closing date", "last date", "due date", "bid submission end date",
+                     "last date for bid submission", "bid submission closing date", "tender closing date", "bid end date"],
+    "award_date": ["award date", "date of award", "loa date"],
+    "estimated_value": ["estimated value", "estimated cost", "tender value", "estimate", "ecv", "estimated contract value",
+                        "estimated amount"],
+    "awarded_value": ["awarded value", "awarded amount", "accepted amount", "contract value", "loa amount", "quoted amount"],
+    "status": ["status", "tender status", "tender stage"],
+    "contractor": ["contractor", "awarded to", "bidder", "successful bidder", "l1 bidder", "supplier name"],
+    "location": ["location", "place of work", "site", "work location"],
+    "url": ["url", "link", "tender url", "tender link"],
 }
 ROAD_RE = re.compile(
     r"\b(road|roads|rd|asphalt\w*|resurfac\w*|pothole\w*|white ?topping|tarr?ing|carriageway|"
@@ -180,7 +186,10 @@ def read_table(data: bytes, filename: str) -> pd.DataFrame:
         return _with_header_row(pd.DataFrame([header] + body, dtype=object))
     sep = max((",", "\t", ";", "|"), key=lambda c: text[:5000].count(c))
     try:
-        raw = pd.read_csv(io.StringIO(text), dtype=str, sep=sep, header=None, engine="python", on_bad_lines="skip")
+        import csv
+        width = max((len(r) for r in csv.reader(io.StringIO(text[:200000]), delimiter=sep)), default=1)
+        # names= fixes the width, so a title line above the table (fewer fields) does not make every data row a "bad line"
+        raw = pd.read_csv(io.StringIO(text), dtype=str, sep=sep, header=None, names=list(range(width)), engine="python", on_bad_lines="skip")
     except Exception as e:
         raise ValueError(f"The file could not be read as CSV ({type(e).__name__})")
     if raw.dropna(how="all").shape[0] < 2:

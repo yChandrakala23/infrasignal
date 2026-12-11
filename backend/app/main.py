@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from .db import SessionLocal, init_db, is_postgres
 from . import models as m
-from .routers import auth, public, gov, authority, admin, collection, route_planner
+from .routers import auth, public, gov, authority, admin, collection, route_planner, kppp
 from .security import hash_pw
 from . import spatial
 
@@ -16,7 +16,7 @@ app = FastAPI(title="InfraSignal API", version="0.6",
               description="Civic infrastructure transparency: government work records, mapped roads, citizen reports.")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
-for r in (auth.router, public.router, route_planner.router, gov.router, collection.router, authority.router, admin.router):
+for r in (auth.router, public.router, route_planner.router, gov.router, kppp.router, collection.router, authority.router, admin.router):
     app.include_router(r)
 
 
