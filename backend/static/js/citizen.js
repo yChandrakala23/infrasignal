@@ -1,4 +1,4 @@
-let pubMap, pickMap, pin, pos = null, roadLayer, clusterLayer, wardLayer, hi;
+﻿let pubMap, pickMap, pin, pos = null, roadLayer, clusterLayer, wardLayer, hi;
 const tabs = $$(".tabs button");
 function show(t) {
   tabs.forEach(b => b.setAttribute("aria-selected", b.dataset.t === t));
@@ -141,3 +141,95 @@ $("#tf").onsubmit = async e => {
 };
 try { const s = JSON.parse(localStorage.getItem("is_last")); if (s) { $("#ref").value = s.ref; $("#tok").value = s.token; } } catch { }
 show(["map", "report", "track", "about"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "map");
+
+
+// ---------------------------------------------------------------------------
+// Dashcam upload form
+// ---------------------------------------------------------------------------
+(function initDashcamUpload() {
+  const form   = document.getElementById("dc-form");
+  if (!form) return;
+  const errEl  = document.getElementById("dc-err");
+  const doneEl = document.getElementById("dc-done");
+
+  document.getElementById("dc-dl-gpx").onclick = () => {
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><trkseg>
+    <trkpt lat="12.9716" lon="77.5946"><time>2026-12-09T10:00:00Z</time></trkpt>
+    <trkpt lat="12.9720" lon="77.5950"><time>2026-12-09T10:00:10Z</time></trkpt>
+    <trkpt lat="12.9725" lon="77.5955"><time>2026-12-09T10:00:20Z</time></trkpt>
+    <trkpt lat="12.9730" lon="77.5960"><time>2026-12-09T10:00:30Z</time></trkpt>
+    <trkpt lat="12.9735" lon="77.5965"><time>2026-12-09T10:00:40Z</time></trkpt>
+  </trkseg></trk>
+</gpx>`;
+    const a = Object.assign(document.createElement("a"), {
+      href: URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" })),
+      download: "sample_track.gpx"
+    });
+    a.click();
+  };
+
+  form.onsubmit = async e => {
+    e.preventDefault();
+    errEl.hidden = true; doneEl.innerHTML = "";
+    const videoFile = document.getElementById("dc-video").files[0];
+    const trackFile = document.getElementById("dc-track").files[0];
+    if (!videoFile) { errEl.textContent = "Please select a video file."; errEl.hidden = false; return; }
+    if (!trackFile) { errEl.textContent = "Please select a GPS track file."; errEl.hidden = false; return; }
+    const btn = document.getElementById("dc-submit");
+    btn.disabled = true; btn.textContent = "Uploading…";
+    try {
+      const fd = new FormData();
+      fd.append("video", videoFile);
+      fd.append("track_file", trackFile);
+      const r = await fetch("/api/public/dashcam/upload", { method: "POST", body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || "Upload failed (" + r.status + ")");
+      doneEl.innerHTML = `<div class="receipt">
+        <p>✅ <b>Uploaded!</b> Session ID: <span class="code">${esc(String(j.session_id))}</span></p>
+        <p class="muted small">${esc(j.message)}</p>
+        <p class="small" style="margin-top:8px">Switch to the <b>Road map</b> tab — orange markers will appear once processing finishes (1–3 min).</p>
+      </div>`;
+      form.reset();
+    } catch (err) {
+      errEl.textContent = err.message; errEl.hidden = false;
+    } finally {
+      btn.disabled = false; btn.textContent = "Upload and scan";
+    }
+  };
+})();
+
+// ---------------------------------------------------------------------------
+// Dashcam detections layer on the public map (orange markers)
+// ---------------------------------------------------------------------------
+(function initDashcamLayer() {
+  const CLASS_LABEL = { D00: "Longitudinal crack", D10: "Transverse crack", D20: "Alligator crack", D40: "Pothole" };
+
+  function addDashcamMarkers() {
+    if (!pubMap) return;
+    fetch("/api/public/dashcam/detections")
+      .then(r => r.json())
+      .then(dets => {
+        dets.forEach(d => {
+          const confirmed = d.status === "confirmed";
+          const color = confirmed ? "#2d7a3e" : "#e07000";
+          const label = CLASS_LABEL[d.damage_class] || d.damage_class;
+          const badge = confirmed ? "✅ Confirmed" : "⚠ AI-suggested, unverified";
+          const demo  = d.is_demo ? " · Demo upload" : "";
+          L.circleMarker([d.lat, d.lon], {
+            radius: 7, color, fillColor: color, fillOpacity: 0.85, weight: 2
+          })
+          .bindPopup(`<b>${esc(label)}</b><br>${badge}${esc(demo)}<br>Confidence: ${Math.round(d.confidence * 100)}%`)
+          .addTo(pubMap);
+        });
+      })
+      .catch(() => {});
+  }
+
+  // pubMap is initialised lazily when the map tab is first opened
+  // Poll until it exists, then add markers
+  const wait = setInterval(() => {
+    if (pubMap) { clearInterval(wait); addDashcamMarkers(); }
+  }, 300);
+})();

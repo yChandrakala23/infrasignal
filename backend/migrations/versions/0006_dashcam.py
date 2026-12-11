@@ -1,4 +1,4 @@
-"""dashcam road damage detection tables
+﻿"""dashcam road damage detection tables
 
 Revision ID: 0006
 Revises: 0005
@@ -18,7 +18,7 @@ def upgrade():
     op.create_table(
         'dashcam_sessions',
         sa.Column('id', sa.Integer(), nullable=False),
-        sa.Column('uploaded_by', sa.Integer(), sa.ForeignKey('users.id'), nullable=False),
+        sa.Column('uploaded_by', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=True),
         sa.Column('status', sa.String(length=20), nullable=True),
         sa.Column('is_demo', sa.Boolean(), nullable=True),

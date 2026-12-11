@@ -1,4 +1,4 @@
-"""Dashcam detection engine.
+﻿"""Dashcam detection engine.
 
 Provides lazy YOLO model loading, frame extraction from video, and inference.
 The module loads cleanly even when `ultralytics` or `cv2` are not installed;
@@ -181,15 +181,8 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
     if _model is None:
         return []
 
-    try:
-        min_conf = float(os.environ.get("DASHCAM_MIN_CONFIDENCE", "0.5"))
-    except ValueError:
-        logger.warning(
-            "dashcam: DASHCAM_MIN_CONFIDENCE is not a valid float; using default 0.5"
-        )
-        min_conf = 0.5
-
-    results = _model.predict(frame, verbose=False)
+    # Run inference at a very low internal threshold; filtering is done in the pipeline
+    results = _model.predict(frame, verbose=False, conf=0.01)
 
     detections: list[Detection] = []
     for result in results:
@@ -203,8 +196,6 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
                 continue  # unknown class index — skip
 
             conf = float(box.conf[0])
-            if conf < min_conf:
-                continue
 
             # xyxyn: normalized [x1, y1, x2, y2] tensor, shape (1, 4)
             coords = box.xyxyn[0].tolist()

@@ -1,4 +1,4 @@
-"""Dashcam pipeline orchestrator — deduplication and report matching.
+﻿"""Dashcam pipeline orchestrator — deduplication and report matching.
 
 This module provides two standalone functions used by the pipeline:
 
@@ -64,6 +64,22 @@ class RawDetection:
     is_demo: bool
     matched_report_id: Optional[int] = None
     frame_crop_path: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Confidence filtering
+# ---------------------------------------------------------------------------
+
+def filter_by_confidence(detections: list, threshold: float = None) -> list:
+    """Return only detections whose ``confidence`` is >= *threshold*.
+
+    If *threshold* is ``None`` the value is read from the ``DASHCAM_MIN_CONFIDENCE``
+    environment variable (default 0.5).  An unparseable env value falls back
+    to 0.5 with a WARNING log.
+    """
+    if threshold is None:
+        threshold = _env_float("DASHCAM_MIN_CONFIDENCE", 0.5)
+    return [d for d in detections if d.confidence >= threshold]
 
 
 # ---------------------------------------------------------------------------
@@ -256,7 +272,7 @@ def run_pipeline(session_id: int, db) -> dict:
 
         if is_video:
             video_path = stored / session.video_filename
-            frame_source = dashcam_detector.extract_frames(video_path, fps=1.0)
+            frame_source = dashcam_detector.extract_frames(video_path, fps=3.0)
         else:
             # Image batch: list all JPEG/PNG files sorted by name
             image_exts = {".jpg", ".jpeg", ".png"}

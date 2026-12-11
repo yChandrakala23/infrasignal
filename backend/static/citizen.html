@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>InfraSignal: report and follow Bengaluru road problems</title>
@@ -24,7 +24,7 @@ section[hidden]{display:none}
 </style></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
-<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
+<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="dashcam" aria-selected="false">Upload dashcam</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
 <span class="spacer"></span><a class="link" href="/gov">Officer sign-in</a></header>
 <div class="banner" id="banner" hidden></div>
 
@@ -75,6 +75,38 @@ section[hidden]{display:none}
  <form id="tf" class="card"><label for="ref">Reference</label><input id="ref" required placeholder="IS1A2B3C4D"><label for="tok">Tracking code</label><input id="tok" required autocomplete="off">
  <button class="btn block" style="margin-top:12px">Check status</button></form><div id="tr" aria-live="polite" style="margin-top:14px"></div></div></section>
 
+<section id="dashcam" role="tabpanel" hidden>
+ <div class="page" style="max-width:640px">
+  <h1>Upload dashcam footage</h1>
+  <p class="muted">Upload a short dashcam video and a GPS track file. The AI scans for road damage and adds detections to the map. All uploads are labelled <b>AI-suggested, unverified</b>.</p>
+  <div class="card" style="margin:14px 0;padding:16px">
+   <form id="dc-form" novalidate>
+    <label for="dc-video">Dashcam video <span class="hint">(MP4, AVI or MOV)</span></label>
+    <input id="dc-video" type="file" accept=".mp4,.avi,.mov,video/*" required>
+    <label for="dc-track" style="margin-top:12px">GPS track file <span class="hint">(GPX or CSV with timestamp, lat, lon)</span></label>
+    <input id="dc-track" type="file" accept=".gpx,.csv" required>
+    <details style="margin-top:10px">
+     <summary class="small muted" style="cursor:pointer">No GPX file? Download a sample for testing</summary>
+     <button type="button" class="btn" id="dc-dl-gpx" style="margin-top:8px;font-size:.82rem">Download sample GPX</button>
+    </details>
+    <p id="dc-err" class="notice bad" role="alert" hidden style="margin-top:10px"></p>
+    <button class="btn primary block" style="margin-top:14px" id="dc-submit">Upload and scan</button>
+   </form>
+   <div id="dc-done" aria-live="polite" style="margin-top:14px"></div>
+  </div>
+  <div class="card" style="margin:14px 0;padding:16px;font-size:.88rem">
+   <b>How it works</b>
+   <ol style="margin:8px 0;padding-left:18px;line-height:1.9">
+    <li>Your video is sampled at 1 frame per second</li>
+    <li>Each frame is scanned by an AI road damage detector</li>
+    <li>Detections are matched to your GPS track for location</li>
+    <li>Results appear on the Road map as orange markers</li>
+    <li>An officer confirms genuine issues</li>
+   </ol>
+   <p class="muted small" style="margin-top:8px">Processing takes 1–3 minutes. Switch to the Road map tab to see results.</p>
+  </div>
+ </div>
+</section>
 <section id="about" role="tabpanel" hidden><div class="page" style="max-width:760px">
  <h1>About the data</h1>
  <p>InfraSignal puts three kinds of information on one map. They are kept apart so you can see how much to trust each one.</p>

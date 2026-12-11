@@ -1,7 +1,7 @@
-"""Public portal API. No login. Never returns contact details, internal notes, photos or unverified cluster-work links."""
+﻿"""Public portal API. No login. Never returns contact details, internal notes, photos or unverified cluster-work links."""
 import io, json, os, secrets, uuid
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from PIL import Image
 from shapely.geometry import shape, mapping
 from sqlalchemy import func
@@ -273,3 +273,93 @@ def stats(db: Session = Depends(get_db)):
             "roadworks_on_record": q(func.count(m.Roadwork.id)).filter(scope.visible_works()).scalar(),
             "by_category": dict(q(m.Report.category, func.count(m.Report.id)).filter(m.Report.is_duplicate.is_(False)).group_by(m.Report.category)),
             "ward_regime": spatial.primary_regime(db)}
+
+
+# ---------------------------------------------------------------------------
+# Public dashcam upload (no login required)
+# ---------------------------------------------------------------------------
+
+@router.post("/api/public/dashcam/upload", status_code=202)
+async def public_dashcam_upload(
+    background_tasks: BackgroundTasks,
+    video: UploadFile = File(...),
+    track_file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Accept dashcam footage from any citizen (no auth required).
+    All citizen uploads are marked is_demo=True and start as unverified."""
+    import os
+    from pathlib import Path
+    from ..db import SessionLocal
+    from .. import dashcam_detector
+    from ..dashcam_pipeline import run_pipeline
+
+    if dashcam_detector._model is None:
+        raise HTTPException(503, detail="Detection unavailable: model weights not loaded")
+
+    video_ext = Path(video.filename or "").suffix.lower()
+    if video_ext not in {".mp4", ".avi", ".mov"}:
+        raise HTTPException(400, detail="Video must be MP4, AVI or MOV")
+    track_ext = Path(track_file.filename or "").suffix.lower()
+    if track_ext not in {".gpx", ".csv"}:
+        raise HTTPException(400, detail="Track file must be GPX or CSV")
+
+    track_format = "gpx" if track_ext == ".gpx" else "csv"
+    video_bytes = await video.read()
+    track_bytes = await track_file.read()
+
+    session = m.DashcamSession(
+        uploaded_by=None, status="queued", is_demo=True,
+        track_format=track_format, video_filename=f"video{video_ext}",
+    )
+    db.add(session); db.flush()
+
+    upload_dir = os.getenv("UPLOAD_DIR", "uploads")
+    session_dir = Path(upload_dir) / "dashcam" / str(session.id)
+    session_dir.mkdir(parents=True, exist_ok=True)
+    (session_dir / f"video{video_ext}").write_bytes(video_bytes)
+    (session_dir / f"track.{track_format}").write_bytes(track_bytes)
+    session.stored_path = str(session_dir)
+    db.commit()
+
+    def _bg(session_id):
+        import logging
+        _log = logging.getLogger("dashcam")
+        _log.warning("BG: starting pipeline for session %d", session_id)
+        bg_db = SessionLocal()
+        try:
+            from .. import dashcam_detector as _dd
+            _log.warning("BG: model is %s", "LOADED" if _dd._model is not None else "NONE")
+            result = run_pipeline(session_id, bg_db)
+            _log.warning("BG: pipeline done: %s", result)
+        except Exception as exc:
+            import traceback
+            _log.error("BG: pipeline FAILED for session %d: %s\n%s", session_id, exc, traceback.format_exc())
+        finally:
+            bg_db.close()
+
+    background_tasks.add_task(_bg, session.id)
+    return {"session_id": session.id, "status": "queued",
+            "message": "Your footage is being processed. Detections will appear on the map when ready."}
+
+
+@router.get("/api/public/dashcam/detections")
+def public_dashcam_detections(db: Session = Depends(get_db)):
+    """Return detections for the public map.
+    Shows confirmed detections and all demo/citizen uploads (unverified)."""
+    from sqlalchemy import or_
+    rows = (
+        db.query(m.DashcamDetection)
+        .filter(or_(
+            m.DashcamDetection.status == "confirmed",
+            m.DashcamDetection.is_demo == True,
+        ))
+        .order_by(m.DashcamDetection.frame_timestamp.desc())
+        .limit(500)
+        .all()
+    )
+    return [{"id": d.id, "lat": round(d.lat, 6), "lon": round(d.lon, 6),
+             "damage_class": d.damage_class, "confidence": round(d.confidence, 3),
+             "status": d.status, "is_demo": d.is_demo,
+             "frame_timestamp": d.frame_timestamp.isoformat() if d.frame_timestamp else None}
+            for d in rows]

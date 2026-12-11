@@ -1,4 +1,4 @@
-"""Dashcam API router — upload, session management, review, and stats.
+﻿"""Dashcam API router — upload, session management, review, and stats.
 
 Task 9 implements POST /sessions.
 Task 10 adds GET /detections, PATCH /detections/{id}/review, GET /stats.
@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -389,3 +390,25 @@ def get_stats(
         "by_class": by_class,
         "confirmation_rate": confirmation_rate,
     }
+
+
+# ---------------------------------------------------------------------------
+# Serve frame crop images
+# ---------------------------------------------------------------------------
+
+@router.get("/crops/{detection_id}")
+def get_crop(detection_id: int, u=Depends(officer), db: Session = Depends(get_db)):
+    """Serve the saved frame crop image for a detection."""
+    det = db.get(m.DashcamDetection, detection_id)
+    if det is None or not det.frame_crop_path:
+        raise HTTPException(404, detail="Crop not found")
+    from pathlib import Path
+    # frame_crop_path is relative to backend/ root
+    backend_root = Path(__file__).resolve().parents[2]
+    full_path = backend_root / det.frame_crop_path
+    if not full_path.exists():
+        # Try as absolute path
+        full_path = Path(det.frame_crop_path)
+    if not full_path.exists():
+        raise HTTPException(404, detail="Crop file not found on disk")
+    return FileResponse(str(full_path), media_type="image/jpeg")

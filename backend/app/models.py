@@ -1,4 +1,4 @@
-"""Database models.
+﻿"""Database models.
 
 Everything in the original prototype schema is kept. New columns are nullable so an existing
 database upgrades in place (see migrations/). Geometry is stored portably as GeoJSON text plus a
@@ -684,7 +684,7 @@ class WebRecord(Base):
 class DashcamSession(Base):
     __tablename__ = "dashcam_sessions"
     id              = Column(Integer, primary_key=True)
-    uploaded_by     = Column(Integer, ForeignKey("users.id"), nullable=False)
+    uploaded_by     = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at      = Column(DateTime, default=now)
     status          = Column(String(20), default="queued", index=True)
     # queued | processing | done | failed

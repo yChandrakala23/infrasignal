@@ -1,9 +1,9 @@
-import os
+﻿import os
 from pathlib import Path
 from dotenv import load_dotenv
 
 # Load the project-root .env for local runs; Docker Compose also injects env_file values.
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
 
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
