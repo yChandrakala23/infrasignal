@@ -32,27 +32,44 @@ const gm = s => ({ matched: '<span class="badge b-official">Record linked</span>
 
 /* ---------- overview ---------- */
 AV.overview = async el => {
-  const o = await api("/api/authority/overview"), t = o.totals, cl = await api("/api/authority/clusters");
+  const [o, cl, dc] = await Promise.all([api("/api/authority/overview"), api("/api/authority/clusters"), api("/api/public/dashcam").catch(() => ({ detections: [] }))]);
+  const t = o.totals, cams = dc.detections;
   if (t.sample_reports) { const b = $("#banner"); b.hidden = false; b.innerHTML = `${t.sample_reports} reports are <b>synthetic samples</b> (labelled SAMPLE). They are not real complaints.`; }
-  el.innerHTML = `<h1>Overview</h1>
-   <div class="grid g4"><a class="stat" href="#reports" data-go="reports"><b>${t.reports}</b><span>Reports (${t.last_period} in the last 60 days)</span></a><a class="stat" href="#clusters" data-go="clusters"><b>${t.clusters}</b><span>Issue clusters (${t.high_severity_clusters} high)</span></a>
-   <a class="stat bad" href="#alerts" data-go="alerts"><b>${t.open_alerts}</b><span>Open alerts</span></a><a class="stat warn" href="#unmatched" data-go="unmatched"><b>${t.clusters_without_government_record}</b><span>Clusters with no government record</span></a></div>
-   <div class="card" style="margin-top:16px"><h3>Needs attention first</h3><div id="top"></div></div>
-   <div class="grid g-main" style="margin-top:14px"><div><div id="ovmap" class="map" style="height:430px"></div><p class="small muted">Circle size follows the number of reports. Colour follows severity.</p></div>
-   <div class="grid" style="align-content:start"><div class="card"><h3>Reports per day</h3><div class="chart-box" style="height:180px"><canvas id="c-day"></canvas></div></div>
-   <div class="card"><h3>By status</h3><div class="chart-box" style="height:180px"><canvas id="c-st"></canvas></div></div></div></div>
-   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Most-reported roads</h3>${table([{ h: "Road", f: r => esc(r.name) }, { h: "Reports", cls: "right", f: r => r.reports }], o.top_roads)}</div>
-   <div class="card"><h3>Most-reported wards</h3>${table([{ h: "Ward", f: r => esc(r.ward) }, { h: "Reports", cls: "right", f: r => r.reports }], o.top_wards)}</div></div>
+  el.innerHTML = `<div class="row between"><h1>Overview</h1><span class="muted small">Updated ${dtt(new Date().toISOString())}</span></div>
+   <div class="grid kpi-row"><a class="stat" href="#reports" data-go="reports"><b>${t.reports}</b><span>Citizen reports (${t.last_period} in the last 60 days)</span></a>
+   <a class="stat" href="#clusters" data-go="clusters"><b>${t.clusters}</b><span>Issue clusters, ${t.high_severity_clusters} high severity</span></a>
+   <a class="stat bad" href="#alerts" data-go="alerts"><b>${t.open_alerts}</b><span>Open alerts</span></a>
+   <a class="stat warn" href="#unmatched" data-go="unmatched"><b>${t.clusters_without_government_record}</b><span>Clusters with no government record</span></a>
+   <div class="stat"><b>${cams.length}</b><span>Dashcam findings confirmed by an officer</span></div></div>
+   <div class="grid g-main mt"><div class="card"><h3>Where the problems are</h3><div id="ovmap" class="map" style="height:460px"></div>
+     <div class="legend mt"><span style="color:${SEV_COLOR.high}">High severity</span><span style="color:${SEV_COLOR.medium}">Medium</span><span style="color:${SEV_COLOR.low}">Low</span><span style="color:#7b1fa2">Dashcam, confirmed</span></div>
+     <p class="small muted">The number on a pin is its report count. Click a pin to open the cluster.</p></div>
+   <div class="card"><h3>Needs attention first</h3><ol class="queue" id="top"></ol></div></div>
+   <div class="grid g3 mt"><div class="card"><h3>Reports by problem type</h3><div class="chart-box"><canvas id="c-cat"></canvas></div></div>
+   <div class="card"><h3>Reports per day</h3><div class="chart-box"><canvas id="c-day"></canvas></div></div>
+   <div class="card"><h3>Reports by status</h3><div class="chart-box"><canvas id="c-st"></canvas></div></div></div>
+   <div class="grid g2 mt"><div class="card"><h3>Most-reported roads</h3>${table([{ h: "Road", f: r => esc(r.name) }, { h: "Reports", cls: "right num", f: r => r.reports }], o.top_roads)}</div>
+   <div class="card"><h3>Most-reported wards</h3>${table([{ h: "Ward", f: r => esc(r.ward) }, { h: "Reports", cls: "right num", f: r => r.reports }], o.top_wards)}</div></div>
    <p class="small muted">${t.reports_without_road} report(s) are not near any mapped road. They are kept and shown under "All reports".</p>`;
   $$("[data-go]", el).forEach(a => a.onclick = e => { e.preventDefault(); go(a.dataset.go); });
-  const urgent = [...cl].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count).slice(0, 5);
-  $("#top", el).innerHTML = table([{ h: "Issue", cls: "desc", f: x => `<b>${esc(x.category_label)}</b><br><span class="small muted">${esc(x.road || "unmapped road")}${x.ward ? ", " + esc(x.ward) : ""}</span>` }, { h: "Reports", cls: "right num", f: x => x.count }, { h: "Severity", f: x => sevBadge(x.severity) }, { h: "Latest", f: x => dt(x.last) }, { h: "Government record", f: x => gm(x.gov_match_status) }], urgent, { click: true, empty: "No issue clusters yet." });
-  onRows($("#top", el), urgent, x => openCluster(x.id));
-  const map = baseMap("ovmap"); const pts = [];
-  cl.forEach(c => { const col = SEV_COLOR[c.severity] || "#5b6770"; L.circle([c.lat, c.lon], { radius: 40 + c.count * 12, color: col, weight: 2, fillOpacity: .25 }).addTo(map).bindTooltip(`#${c.id} ${esc(c.category_label)}: ${c.count} reports`).on("click", () => openCluster(c.id)); pts.push([c.lat, c.lon]); });
+  const urgent = [...cl].filter(c => c.status !== "rejected").sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count).slice(0, 7);
+  $("#top", el).innerHTML = urgent.length ? urgent.map(x => `<li><button type="button" data-id="${x.id}"><i style="background:${SEV_COLOR[x.severity] || "#5f6368"}">${x.count}</i>
+      <span><b>${esc(x.category_label)}</b><small>${esc(x.road || "unmapped road")}${x.ward ? ", " + esc(x.ward) : ""}</small><small>Latest ${dt(x.last)} ${gm(x.gov_match_status)}</small></span>${sevBadge(x.severity)}</button></li>`).join("")
+    : '<li class="muted small">No issue clusters yet.</li>';
+  $$("#top button", el).forEach(b => b.onclick = () => openCluster(+b.dataset.id));
+  const map = baseMap("ovmap", { scrollWheelZoom: false }), pts = [];
+  cams.forEach(d => L.marker([d.lat, d.lon], { icon: camIcon(), title: "Dashcam finding", zIndexOffset: 1000 }).addTo(map).bindTooltip(`Dashcam ${esc(d.damage_class)}${d.sample ? " (SAMPLE)" : ""}`));
+  cl.filter(c => c.status !== "rejected").forEach(c => {
+    const size = Math.min(22 + c.count, 36);
+    L.marker([c.lat, c.lon], { title: `${c.category_label}, ${c.count} reports`, icon: L.divIcon({ className: "", iconSize: [size, size], html: `<span class="pin-issue" style="width:${size}px;height:${size}px;background:${SEV_COLOR[c.severity] || "#5f6368"}">${c.count}</span>` }) })
+      .addTo(map).on("click", () => openCluster(c.id)); pts.push([c.lat, c.lon]);
+  });
   if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
-  chart("c-day", { type: "bar", data: { labels: o.per_day.map(x => x.day.slice(5)), datasets: [{ data: o.per_day.map(x => x.count), backgroundColor: "#d93025" }] }, options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 8 } } } } });
-  chart("c-st", { type: "bar", data: { labels: Object.keys(o.by_status).map(k => STATUS[k] || k), datasets: [{ data: Object.values(o.by_status), backgroundColor: "#4a545c" }] }, options: { indexAxis: "y", plugins: { legend: { display: false } } } });
+  const cats = Object.entries(o.by_category).sort((a, b) => b[1] - a[1]);
+  const bars = (labels, data, colors) => ({ type: "bar", data: { labels, datasets: [{ data, backgroundColor: colors }] }, options: { indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: { ticks: { precision: 0 } } } } });
+  chart("c-cat", bars(cats.map(x => CAT[x[0]] || x[0]), cats.map(x => x[1]), cats.map(x => CAT_COLOR[x[0]] || "#5f6368")));
+  chart("c-day", { type: "bar", data: { labels: o.per_day.map(x => x.day.slice(5)), datasets: [{ data: o.per_day.map(x => x.count), backgroundColor: "#1a73e8" }] }, options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { ticks: { precision: 0 } } } } });
+  chart("c-st", bars(Object.keys(o.by_status).map(k => STATUS[k] || k), Object.values(o.by_status), "#5f6368"));
 };
 
 /* ---------- clusters ---------- */

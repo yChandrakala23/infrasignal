@@ -120,3 +120,12 @@ pre.json{background:var(--paper);border:1px solid var(--line);padding:8px;border
 @media (max-width:900px){.cam{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.topbar,.side{display:none}.shell{display:block}}
+.pin-issue{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:700;font-size:.8rem;box-shadow:0 1px 4px #0007}
+.pin-cam{display:block;width:13px;height:13px;margin:1.5px;transform:rotate(45deg);background:#7b1fa2;border:2px solid #fff;border-radius:2px;box-shadow:0 1px 4px #0007}
+.mt{margin-top:16px}
+.kpi-row{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.queue{list-style:none;margin:0;padding:0;max-height:510px;overflow:auto}
+.queue button{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer}
+.queue button:hover{background:var(--hover)}
+.queue i{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:700}
+.queue span:not(.badge){display:block;flex:1;min-width:0}.queue small{display:block;color:var(--ink-3)}

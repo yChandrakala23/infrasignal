@@ -83,7 +83,12 @@ ME.views.overview = async el => {
     chart("ch-month", { type: "line", data: { labels: d.works_by_month.map(x => x.month), datasets: [{ data: d.works_by_month.map(x => x.count), borderColor: "#1a73e8", backgroundColor: "#1a73e833", fill: true, tension: .2 }] }, options: { plugins: { legend: { display: false } } } });
     if (t.sample_roadworks) { const b = $("#banner"); b.hidden = false; b.innerHTML = "Sample data is loaded. Records marked <b>SAMPLE</b> are synthetic, clearly labelled, and are not real government records."; }
   };
-  el.innerHTML = `<h1>Overview</h1><p class="muted">Counts follow the filters. Provenance and link status are kept for every record.</p><div id="fb"></div><div id="dash" class="loading">Loading…</div>`;
+  el.innerHTML = `<h1>Overview</h1><p class="muted">Counts follow the filters. Provenance and link status are kept for every record.</p><div id="dc-strip"></div><div id="fb"></div><div id="dash" class="loading">Loading…</div>`;
+  api("/api/gov/dashcam/stats").then(x => {
+    if (!x.total) return;
+    $("#dc-strip").innerHTML = `<div class="notice row between" style="margin-bottom:16px"><span><b>Dashcam damage:</b> ${x.by_status.unverified} waiting for review, ${x.by_status.confirmed} confirmed, ${x.by_status.rejected} rejected${x.demo ? " · includes " + x.demo + " " + sample(true) : ""}</span><button type="button" class="btn sm" id="dc-go">Review findings</button></div>`;
+    $("#dc-go").onclick = () => go("dashcam");
+  }).catch(() => { });
   const rebuild = reset => { if (reset) { $("#fb").replaceChildren(filterBar(rebuild)); } draw(); };
   $("#fb").replaceChildren(filterBar(rebuild)); await draw();
 };

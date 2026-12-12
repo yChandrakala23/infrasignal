@@ -173,8 +173,7 @@ def test_osrm_down_falls_back_to_local_graph_in_auto_mode(db, monkeypatch):
 def api(db, monkeypatch):
     from app.main import app
     app.dependency_overrides[get_db] = lambda: (yield db)
-    routing_router = __import__("app.routers.routes", fromlist=["x"])
-    routing_router._hits.clear()
+    routing._rate_counts.clear()
     monkeypatch.setenv("ROUTE_RATE_PER_MIN", "3")
     yield TestClient(app)  # no `with`: startup (migrations, seeding) is not needed here
     app.dependency_overrides.pop(get_db, None)
