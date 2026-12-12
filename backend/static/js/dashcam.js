@@ -6,7 +6,7 @@ const DC_COLOR = { unverified: "#e8710a", confirmed: "#188038", rejected: "#9aa0
 ME.views.dashcam = async el => {
   const f = { status: "", min_confidence: "", matched: "" }; let page = 1, sel = null;
   el.innerHTML = `<h1>Dashcam damage</h1><p class="muted">The model suggests damage in footage; an officer decides. Only confirmed findings appear on citizen route plans, without images.</p>
-   <div class="grid g4" id="dc-stats"></div><div id="dc-model"></div>
+   <div class="grid g4" id="dc-stats"></div><div class="chips" id="dc-classes" style="margin-top:12px"></div><div id="dc-model"></div>
    <details class="card" style="margin:16px 0"><summary>Upload footage</summary>
      <form id="dc-up"><div class="grid g3"><div><label for="dc-video">Video (mp4, avi, mov)</label><input id="dc-video" type="file" accept=".mp4,.avi,.mov"></div>
      <div><label for="dc-images">or photos</label><input id="dc-images" type="file" accept="image/jpeg,image/png" multiple></div>
@@ -17,6 +17,7 @@ ME.views.dashcam = async el => {
    <div class="filters"><div><label for="dc-fs">Status</label><select id="dc-fs" data-k="status"><option value="">All</option><option value="unverified">Unverified</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option></select></div>
      <div><label for="dc-fc">Confidence</label><select id="dc-fc" data-k="min_confidence"><option value="">Any</option><option value="0.5">50% or more</option><option value="0.7">70% or more</option><option value="0.9">90% or more</option></select></div>
      <div><label for="dc-fm">Citizen report nearby</label><select id="dc-fm" data-k="matched"><option value="">All</option><option value="false">No, newly found</option><option value="true">Yes</option></select></div></div>
+   <p class="small muted">Keyboard: with a finding selected, press <b>C</b> to confirm or <b>R</b> to reject.</p>
    <div class="cam"><div><div class="cam-list" id="dc-list"></div><div class="pager" id="dc-pager"></div></div><div id="dc-map" class="map" style="height:620px"></div></div>`;
   const map = baseMap("dc-map"), layer = L.layerGroup().addTo(map), marks = {};
 
@@ -24,6 +25,7 @@ ME.views.dashcam = async el => {
     const s = await api("/api/gov/dashcam/stats");
     $("#dc-stats").innerHTML = [[s.by_status.unverified, "Waiting for review", "warn"], [s.by_status.confirmed, "Confirmed"], [s.by_status.rejected, "Rejected"],
       [pct(s.confirmation_rate), "Share of reviewed findings confirmed"]].map(([v, t, c]) => `<div class="stat ${c || ""}"><b>${v}</b><span>${t}</span></div>`).join("");
+    $("#dc-classes").innerHTML = Object.entries(s.by_class).map(([k, v]) => `<span class="chip">${esc(DC_CLASS[k])} <b>${v}</b></span>`).join("");
     $("#dc-model").innerHTML = s.model_loaded ? "" : `<div class="notice" style="margin-top:16px"><b>Detection is off.</b> No model weights are loaded, so new footage cannot be analysed. Set DASHCAM_MODEL_PATH and restart (see docs/dashcam.md).</div>`;
     $("#dc-send").disabled = !s.model_loaded;
   };
@@ -32,7 +34,7 @@ ME.views.dashcam = async el => {
     $("#dc-sessions").innerHTML = r.length ? table([{ h: "Upload", f: x => "#" + x.id + sample(x.demo) }, { h: "When", f: x => dtt(x.created_at) }, { h: "State", f: x => esc(label(x.status)) },
       { h: "Frames", cls: "right", f: x => x.frames ?? "–" }, { h: "Found", cls: "right", f: x => x.detections ?? "–" }, { h: "Note", cls: "desc", f: x => esc(x.message || "") }], r) : "";
   };
-  const select = id => { sel = id; $$(".cam-item", el).forEach(c => c.classList.toggle("sel", +c.dataset.id === id)); const m = marks[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 16)); m.openTooltip(); } };
+  const select = id => { sel = id; const card = $(`.cam-item[data-id="${id}"]`, el); if (card) { card.focus({ preventScroll: true }); card.scrollIntoView({ block: "nearest" }); } $$(".cam-item", el).forEach(c => c.classList.toggle("sel", +c.dataset.id === id)); const m = marks[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 16)); m.openTooltip(); } };
   const draw = async () => {
     const r = await api("/api/gov/dashcam/detections" + qs({ ...f, page, page_size: 100 }));
     const box = $("#dc-list"); layer.clearLayers();
@@ -43,7 +45,7 @@ ME.views.dashcam = async el => {
       ${d.status === "unverified" ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-a="confirm">Confirm</button><button class="btn ghost sm" data-a="reject">Reject</button></div>` : ""}</div></div>`; }).join("")
       : `<div class="empty">No findings in this view.</div>`;
     const pts = [];
-    r.items.forEach(d => { marks[d.id] = L.circleMarker([d.lat, d.lon], { radius: 8, color: "#fff", weight: 2, fillColor: DC_COLOR[d.status], fillOpacity: 1 }).addTo(layer).bindTooltip(`${DC_CLASS[d.damage_class] || d.damage_class}, ${pct(d.confidence)}`).on("click", () => select(d.id)); pts.push([d.lat, d.lon]); });
+    r.items.forEach(d => { marks[d.id] = L.marker([d.lat, d.lon], { icon: camIcon(DC_COLOR[d.status]) }).addTo(layer).bindTooltip(`${DC_CLASS[d.damage_class] || d.damage_class}, ${pct(d.confidence)}`).on("click", () => select(d.id)); pts.push([d.lat, d.lon]); });
     if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
     $("#dc-pager").innerHTML = `<button class="btn ghost sm" id="dc-pv" ${page <= 1 ? "disabled" : ""}>Previous</button><span class="small">${r.total} finding(s), page ${page}</span><button class="btn ghost sm" id="dc-nx" ${page * 100 >= r.total ? "disabled" : ""}>Next</button>`;
     $("#dc-pv").onclick = () => { page--; draw(); }; $("#dc-nx").onclick = () => { page++; draw(); };
@@ -54,7 +56,12 @@ ME.views.dashcam = async el => {
         try { await api(`/api/gov/dashcam/detections/${id}/review`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: a }) }); toast(a === "confirm" ? "Confirmed" : "Rejected"); await Promise.all([draw(), stats()]); }
         catch (x) { toast(x.message, true); }
       };
-      card.onkeydown = e => { if (e.key === "Enter" && e.target === card) select(+card.dataset.id); };
+      card.onkeydown = e => {
+        if (e.target !== card) return;
+        if (e.key === "Enter") return select(+card.dataset.id);
+        const b = card.querySelector(`[data-a="${{ c: "confirm", r: "reject" }[e.key.toLowerCase()]}"]`);
+        if (b && !e.ctrlKey && !e.metaKey) { e.preventDefault(); b.click(); }
+      };
     });
     for (const img of $$("img[data-src]", box)) {  // images need the sign-in header
       fetch(img.dataset.src, { headers: { Authorization: "Bearer " + Auth.get().token } }).then(x => x.ok ? x.blob() : null).then(b => { if (b) img.src = URL.createObjectURL(b); });

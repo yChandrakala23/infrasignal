@@ -127,6 +127,15 @@ def public_map(db: Session = Depends(get_db)):
                          "demo": r.is_demo, "status": r.status} for r in singles]}
 
 
+@router.get("/api/public/dashcam")
+def public_dashcam(db: Session = Depends(get_db)):
+    """Officer-confirmed dashcam damage for the public map: place, type and date only, never images."""
+    D = m.DashcamDetection
+    rows = db.query(D).filter(D.status == "confirmed").order_by(D.frame_timestamp.desc()).limit(2000).all()
+    return {"detections": [{"lat": round(d.lat, 5), "lon": round(d.lon, 5), "damage_class": d.damage_class,
+                            "date": d.frame_timestamp.date() if d.frame_timestamp else None, "sample": bool(d.is_demo)} for d in rows]}
+
+
 @router.get("/api/public/clusters/{cid}")
 def public_cluster(cid: int, db: Session = Depends(get_db)):
     c = db.get(m.Cluster, cid)

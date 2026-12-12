@@ -6,57 +6,32 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/css/app.css">
-<style>
-.hero{position:relative;height:calc(100vh - var(--bar));min-height:520px}
-body:has(#banner:not([hidden])) .hero{height:calc(100vh - var(--bar) - 38px)}
-.hero .map{position:absolute;inset:0;height:100%;border:0;border-radius:0}
-.panel{position:absolute;z-index:500;top:12px;left:12px;bottom:12px;width:400px;overflow:auto;background:var(--card);border-radius:16px;box-shadow:var(--e2);padding:20px}
-.hero .leaflet-top.leaflet-left{left:auto;right:0}.hero .leaflet-top.leaflet-left .leaflet-control{margin:12px 12px 0 0;float:right}
-#rq{border-radius:24px;min-height:48px;padding-left:20px;box-shadow:var(--e1);border-color:transparent}
-.roadpick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer}
-.roadpick:hover{background:var(--hover)}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
-.kpis div{background:var(--paper);border-radius:var(--r);padding:8px 10px}.kpis b{display:block;font-size:1.3rem;font-weight:400}.kpis span{font-size:.76rem;color:var(--ink-3)}
-.report-wrap{max-width:1100px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
-.where{padding:12px 16px;background:var(--tint);margin:12px 0;border-radius:var(--r)}
-.photo-prev{display:flex;gap:8px;margin-top:6px}.photo-prev img{width:72px;height:72px;object-fit:cover;border-radius:var(--r)}
-.receipt{border:1px solid var(--ok);border-radius:var(--r-lg);padding:16px;background:var(--card)}
-.receipt .code{font-size:1.5rem;font-weight:500;letter-spacing:.04em}
-.steps{list-style:none;margin:0;padding:0}.steps li{padding:6px 0 6px 22px;border-left:2px solid var(--marking);margin-left:6px;position:relative}.steps li::before{content:"";position:absolute;left:-6px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--marking)}
-.rcard{display:block;margin:10px 0;cursor:pointer;position:relative;overflow:hidden;padding-left:20px}
-.rcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--rc)}
-.rcard:hover{box-shadow:var(--e1)}.rcard.sel{border-color:var(--rc);box-shadow:0 0 0 1px var(--rc),var(--e1)}
-.rtop{display:flex;align-items:baseline;gap:8px}.rtop .t{font-size:1.6rem;color:var(--rc)}.rtop .d{color:var(--ink-3)}.rtop .n{margin-left:auto;font-weight:500}
-@media (prefers-color-scheme:dark){.rtop .t{color:var(--ink)}}
-.strip{position:relative;height:6px;border-radius:3px;background:var(--kerb);margin:14px 6px 4px}
-.strip i{position:absolute;top:-3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:2px solid var(--card)}
-.strip i.cam-dot{border-radius:2px;transform:rotate(45deg);background:#7b1fa2}
-.ends{display:flex;justify-content:space-between;font-size:.74rem;color:var(--ink-3)}
-@media (max-width:860px){
- .topbar{flex-wrap:wrap;height:auto;padding-top:8px}.topbar .area,.topbar a.link{display:none}.tabs{order:3;flex-basis:100%;margin:0;height:44px}
- .hero{display:flex;flex-direction:column;height:auto}.hero .map{position:static;height:48vh;order:-1}
- .panel{position:static;width:auto;box-shadow:none;border-radius:0;padding:16px}
- .report-wrap{grid-template-columns:minmax(0,1fr)}}
-</style></head>
+<link rel="stylesheet" href="/static/css/citizen.css">
+</head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
-<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="plan" aria-selected="false">Plan a route</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
+<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Explore</button><button role="tab" data-t="plan" aria-selected="false">Directions</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
 <span class="spacer"></span><a class="link" href="/gov">Officer sign-in</a></header>
 <div class="banner" id="banner" hidden></div>
 
 <section id="map" role="tabpanel">
  <div class="hero">
-  <div class="panel">
+  <div class="panel"><div class="pad">
    <input id="rq" type="search" placeholder="Search Bengaluru roads" aria-label="Find a road" autocomplete="off">
    <div id="rres"></div>
    <div class="kpis" id="kpis" aria-live="polite"></div>
    <div id="rprofile"></div>
-   <h4 style="margin-top:16px">Show on map</h4>
-   <label class="row" style="margin:4px 0;font-weight:400"><input type="checkbox" id="reportsOn" checked> Citizen reports</label>
-   <label class="row" style="margin:4px 0;font-weight:400"><input type="checkbox" id="wardsOn"> Ward boundaries</label>
-   <div class="legend" style="margin:12px 0"><span style="color:#80868b">No reports</span><span style="color:#e8710a">1–2 reports</span><span style="color:#d93025">3 or more</span></div>
-   <p class="small muted">Large circles group similar reports that are close together. Reports come from citizens and are not confirmed faults.</p>
+   <div class="chips" id="catchips" role="group" aria-label="Filter by problem type"></div>
+   <h4 style="margin-top:16px">Biggest problem spots in view</h4>
+   <ul class="spots" id="spotlist"></ul>
+   <p class="small muted" style="margin-top:12px">Numbered pins group similar reports that are close together. Purple diamonds are dashcam damage an officer confirmed. Citizen reports are not confirmed faults.</p>
    <p class="small muted" id="mapnote" aria-live="polite"></p>
+  </div></div>
+  <div class="layers" role="group" aria-label="Map layers">
+   <label><input type="checkbox" data-layer="reports" checked> Problems</label>
+   <label><input type="checkbox" data-layer="cams" checked> Dashcam</label>
+   <label><input type="checkbox" data-layer="roads" checked> Roads</label>
+   <label><input type="checkbox" data-layer="wards"> Wards</label>
   </div>
   <div id="pub" class="map" aria-label="Map of reported road problems"></div>
  </div>
@@ -65,15 +40,22 @@ body:has(#banner:not([hidden])) .hero{height:calc(100vh - var(--bar) - 38px)}
 <section id="plan" role="tabpanel" hidden>
  <div class="hero">
   <div class="panel">
-   <h1>Plan a route</h1>
-   <p class="muted">Choose a start and a destination. You get up to three routes, compared by time, distance and the problems citizens have reported along them.</p>
-   <label for="qa">Start</label><input id="qa" type="search" placeholder="Type a road name, or use the buttons" autocomplete="off"><div id="ra"></div>
-   <div class="row" style="margin:6px 0"><button type="button" class="btn sm" id="gpsA">Use my location</button><button type="button" class="btn ghost sm" id="pickA">Pick on map</button></div>
-   <label for="qb">Destination</label><input id="qb" type="search" placeholder="Type a road name, or pick on the map" autocomplete="off"><div id="rb"></div>
-   <div class="row" style="margin:6px 0"><button type="button" class="btn ghost sm" id="pickB">Pick on map</button><button type="button" class="btn ghost sm" id="swapAB">Swap</button></div>
-   <p class="small muted" id="plantip" aria-live="polite">Choose the start.</p>
-   <button type="button" class="btn primary block" id="findRoutes">Find routes</button>
+   <div class="dir">
+    <h1>Directions</h1>
+    <div class="fields">
+     <span class="dot-a" aria-hidden="true"></span>
+     <div class="combo"><input id="qa" type="text" role="combobox" aria-label="Starting point" aria-expanded="false" aria-controls="ra" aria-autocomplete="list" placeholder="Choose starting point" autocomplete="off"><ul class="sugg" id="ra" role="listbox" hidden></ul></div>
+     <button type="button" id="swapAB" aria-label="Swap start and destination" title="Swap start and destination">&#8645;</button>
+     <span class="dot-b" aria-hidden="true"></span>
+     <div class="combo"><input id="qb" type="text" role="combobox" aria-label="Destination" aria-expanded="false" aria-controls="rb" aria-autocomplete="list" placeholder="Choose destination" autocomplete="off"><ul class="sugg" id="rb" role="listbox" hidden></ul></div>
+    </div>
+    <p id="plantip" aria-live="polite">Search a place, paste coordinates, or click the map. Routes are compared by time, distance and road problems.</p>
+   </div>
    <div id="routeres" aria-live="polite"></div>
+  </div>
+  <div class="layers" role="group" aria-label="Map layers">
+   <label><input type="checkbox" data-layer="spots" checked> Problems on route</label>
+   <label><input type="checkbox" data-layer="cams" checked> Dashcam on route</label>
   </div>
   <div id="planmap" class="map" aria-label="Map of route alternatives"></div>
  </div>
@@ -83,18 +65,40 @@ body:has(#banner:not([hidden])) .hero{height:calc(100vh - var(--bar) - 38px)}
  <div class="report-wrap">
   <div>
    <h1>Report a road problem</h1>
-   <p>Place a pin where the problem is. The nearest road and ward are found automatically.</p>
-   <div class="row"><button type="button" class="btn" id="gpsBtn">Use my location</button><span class="muted small">or tap the map</span></div>
-   <div id="pick" class="map" style="margin-top:10px" aria-label="Choose the location"></div>
-   <div id="locbox" class="where muted">No location chosen yet.</div>
+   <p>Search for a landmark or road to jump the map there, then tap to place the pin.</p>
+
+   <!-- LANDMARK SEARCH — above the map so the user finds the area first -->
+   <label for="lm-search">🔍 Search landmark or road</label>
+   <div style="position:relative;z-index:1000">
+    <div style="position:relative">
+     <input id="lm-search" type="search" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off" style="padding-right:38px">
+     <button type="button" id="lm-clear" title="Clear" aria-label="Clear landmark search"
+       style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.1rem;color:var(--ink-3);display:none">✕</button>
+    </div>
+    <!-- Dropdown floats absolutely over the content below -->
+    <div id="lm-drop" style="display:none;position:absolute;top:100%;left:0;right:0;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r) var(--r);background:var(--card);box-shadow:0 6px 16px rgba(0,0,0,.28);max-height:260px;overflow-y:auto;z-index:9999"></div>
+   </div>
+   <p id="lm-status" style="display:none;font-size:.82rem;margin:4px 0 0;padding:4px 10px;border-radius:4px"></p>
+
+   <div class="row" style="margin:8px 0 4px"><button type="button" class="btn sm" id="gpsBtn">📍 Use my location</button><span class="muted small">or tap the map below</span></div>
+
+   <!-- BIGGER MAP -->
+   <div id="pick" class="map" style="margin-top:4px;height:380px" aria-label="Choose the location"></div>
+   <div id="locbox" class="where muted" style="margin-top:6px">No location chosen yet.</div>
   </div>
+
   <form id="f" novalidate>
-   <label for="cat">What is the problem?</label><select id="cat" name="category" required></select>
-   <label for="desc">What do you see? <span class="hint">(optional, up to 1000 characters)</span></label><textarea id="desc" name="description" rows="3" maxlength="1000"></textarea>
-   <label for="rn">Road or landmark <span class="hint">(optional)</span></label><input id="rn" name="road_name" maxlength="200" placeholder="e.g. 80 Feet Road near the bus stop">
-   <label for="ph">Photos <span class="hint">(up to 3, each under 5 MB; location data inside photos is removed)</span></label><input id="ph" type="file" accept="image/*" multiple capture="environment">
+   <label for="cat">What is the problem?</label>
+   <select id="cat" name="category" required></select>
+   <label for="desc">What do you see? <span class="hint">(optional, up to 1000 characters)</span></label>
+   <textarea id="desc" name="description" rows="3" maxlength="1000"></textarea>
+   <label for="rn">Road or landmark name <span class="hint">(filled automatically — edit if needed)</span></label>
+   <input id="rn" name="road_name" maxlength="200" placeholder="Filled when you pick a location" readonly style="background:var(--paper);cursor:default">
+   <label for="ph">Photos <span class="hint">(up to 3, each under 5 MB; location data inside photos is removed)</span></label>
+   <input id="ph" type="file" accept="image/*" multiple capture="environment">
    <div class="photo-prev" id="prev"></div>
-   <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label><input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
+   <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label>
+   <input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
    <p id="ferr" class="notice bad" role="alert" hidden></p>
    <button class="btn primary block" style="margin-top:14px" id="submitBtn">Send report</button>
    <div id="done" aria-live="polite" style="margin-top:14px"></div>
@@ -123,5 +127,6 @@ body:has(#banner:not([hidden])) .hero{height:calc(100vh - var(--bar) - 38px)}
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/routes.js"></script>
+<script src="/static/js/explore.js"></script>
 <script src="/static/js/citizen.js"></script>
 </body></html>

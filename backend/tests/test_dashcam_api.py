@@ -224,3 +224,19 @@ class TestReviewTransitions:
             json={"action": "confirm"},
         )
         assert r.status_code == 409, r.text
+
+
+def test_public_map_shows_only_confirmed_findings_without_images(client):
+    """The public endpoint needs no login, and never carries images, confidence or reviewer details."""
+    r = client.get("/api/public/dashcam")
+    assert r.status_code == 200
+    from app.db import SessionLocal
+    from app import models as m
+    db = SessionLocal()
+    try:
+        confirmed = db.query(m.DashcamDetection).filter_by(status="confirmed").count()
+    finally:
+        db.close()
+    rows = r.json()["detections"]
+    assert len(rows) == confirmed
+    assert all(set(x) == {"lat", "lon", "damage_class", "date", "sample"} for x in rows)

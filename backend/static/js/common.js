@@ -88,3 +88,9 @@ function chart(id, cfg) { const el = document.getElementById(id); if (!el || !wi
     y.ticks = Object.assign({ autoSkip: false }, y.ticks || {});
   }
   charts[id] = new Chart(el, cfg); }
+/* map pins shared by the citizen and officer maps: a coloured disc with the report count, a purple diamond for dashcam */
+function issueIcon(category, count) {
+  const size = count > 1 ? Math.min(24 + count, 36) : 18;
+  return L.divIcon({ className: "", iconSize: [size, size], html: `<span class="pin-issue" style="width:${size}px;height:${size}px;background:${CAT_COLOR[category] || "#5f6368"}">${count > 1 ? count : ""}</span>` });
+}
+const camIcon = color => L.divIcon({ className: "", iconSize: [16, 16], html: `<span class="pin-cam"${color ? ` style="background:${color}"` : ""}></span>` });
