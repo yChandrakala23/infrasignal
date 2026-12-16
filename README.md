@@ -16,6 +16,63 @@ RV College of Engineering, EL (SDG 9) project. Team: Kartik Shekhar, Yarragunta 
 
 ---
 
+## What is in this completed build
+
+This folder is the **completed** integration: the project's branches (base `kppp-boq`, plus the route-planner improvements, the dashcam module and the product-ui Explore tab) with the supplied datasets, the real road-damage model and the KGIS road centrelines.
+The look and feel, algorithms and APIs are those of the existing project (asphalt and yellow). Read these first:
+
+| Document | Contents |
+|---|---|
+| [`docs/final_integration/COMPLETION_REPORT.md`](docs/final_integration/COMPLETION_REPORT.md) | Your ten completion items one by one: what was done, the numbers, what could not be verified |
+| [`docs/final_integration/TESTING_REPORT.md`](docs/final_integration/TESTING_REPORT.md) | What was actually run: 474 automated tests, 36 browser checks, a real dashcam run, a from-scratch install, the upgrade of a copy of the real database |
+| [`docs/final_integration/LIMITATIONS_AND_MISSING_ASSETS.md`](docs/final_integration/LIMITATIONS_AND_MISSING_ASSETS.md) | What is still pending (KPPP packages and BOQs) and known weaknesses |
+| [`docs/final_integration/INTEGRATION_REPORT.md`](docs/final_integration/INTEGRATION_REPORT.md) | Which branches and patches were used or left out and why, every change |
+| [`docs/final_integration/DATASET_SOURCES_AND_ATTRIBUTION.md`](docs/final_integration/DATASET_SOURCES_AND_ATTRIBUTION.md) | Real vs synthetic data, sources, licences |
+| [`docs/dashcam.md`](docs/dashcam.md), [`docs/ROUTE_PLANNERS.md`](docs/ROUTE_PLANNERS.md), [`docs/KPPP_PENDING.md`](docs/KPPP_PENDING.md) | Dashcam model and upload rules; the two route planners compared; what to do when the KPPP packages arrive |
+
+Included: Smart Route Planner (`/route`) beside the original "Plan a route" tab; **Explore** tab and **Dashcam** upload tab on the public portal; AI complaint classification hint in the report form; KPPP tender and BOQ module;
+dashcam damage review (officer tab "Dashcam damage") with the real YOLOv8n RDD2022 model in `models/`; 1,923 real complaint descriptions; the 225-ward map; 101,092 KGIS road centrelines; ward and constituency summaries.
+
+### Bring an existing database to the final state (for example your 658 MB `infrasignal.db`)
+
+Stop the server first. This copies your database and works on the copy; your original is not touched:
+
+```powershell
+cd backend
+python -m scripts.finish_integration --db-copy      # about 6 minutes; makes infrasignal.final.db
+# to use it:  set DATABASE_URL=sqlite:///./infrasignal.final.db   (or rename it to infrasignal.db after you have kept your backup)
+```
+
+It runs, in order: `alembic upgrade head` (0010 dashcam origin, 0011 `segment_wards`, 0012 `ward_summaries`; nothing is dropped), loads the 225-ward map if missing, assigns every road segment its ward under the 198, 225 and 243 maps, loads the KGIS centrelines that OpenStreetMap does not already cover, stores the ward summaries, imports the two older work-order files after proving their ward numbering, and re-runs road-to-work matching. Each step can be repeated safely and skipped with `--skip kgis` (names: migrate, wards225, regimes, kgis, summaries, older, relink).
+
+For a **fresh** database run `setup_demo` (section 1 below), then the extra data, then the finisher:
+
+```powershell
+python -m scripts.import_external_issues --fix-my-street data\external\fix_my_street_2022.geojson.gz --sahaaya data\external\sahaaya_grievances_public_fields.csv.gz
+python -m scripts.import_external_issues --roads data\external\bengaluru_osm_roads.geojson.gz
+python -m scripts.import_complaint_descriptions --csv data\external\complaint_descriptions_partial.csv
+python -m scripts.finish_integration
+```
+
+### Dashcam detection
+
+```powershell
+pip install -r requirements-dashcam.txt      # ultralytics + opencv, needed only for the dashcam module
+```
+
+The shipped weights `models/yolov8n-rdd2022-pretrained.pt` are used by default (set `DASHCAM_MODEL_PATH` only to use other weights; `.env.example` shows the block). Residents upload on the public portal's **Dashcam** tab; officers review under **Dashcam damage**. Details and limits: `docs/dashcam.md`.
+
+### Tests
+
+```powershell
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q                      # 474 passed, 11 skipped (PostGIS-only)
+python scripts\e2e_browser_check.py      # needs the server running; see the script header (pip install playwright; playwright install chromium)
+```
+
+---
+
 ## 1. Run it on a fresh Windows computer
 
 ### Prerequisites

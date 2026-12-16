@@ -95,6 +95,41 @@ class RoadSegment(Base):
     __table_args__ = (Index("ix_seg_bbox", "minx", "maxx", "miny", "maxy"),)
 
 
+class SegmentWard(Base):
+    """The ward a road segment falls in, under EACH loaded ward map (198, 225, 243). RoadSegment keeps the one ward it was cut
+    at import (the primary map); this table lets a work order recorded under any ward regime be compared with the road."""
+    __tablename__ = "segment_wards"
+    id = Column(Integer, primary_key=True)
+    segment_id = Column(Integer, ForeignKey("road_segments.id"), nullable=False, index=True)
+    regime = Column(String(10), nullable=False)
+    ward_id = Column(Integer, ForeignKey("wards.id"))
+    number = Column(String(20))
+    name = Column(String(200))
+    method = Column(String(12))        # midpoint | sampled  (how the ward was decided)
+    __table_args__ = (UniqueConstraint("segment_id", "regime", name="uq_segment_ward_regime"),)
+
+
+class WardSummary(Base):
+    """Published ward-level (or constituency-level) totals that have no row-level detail: BBMP spending by category and the
+    Fix My Street complaint count per ward. Kept apart from works/payments so they are never summed with them."""
+    __tablename__ = "ward_summaries"
+    id = Column(Integer, primary_key=True)
+    dataset = Column(String(60), nullable=False, index=True)      # e.g. bbmp_ward_category_spend_A
+    level = Column(String(14), nullable=False)                    # ward | constituency
+    regime = Column(String(10))                                   # ward map the number belongs to (198 for all current files)
+    ward_number = Column(String(20), index=True)                  # NULL for the "untagged / multiple wards" and "uncategorized" rows
+    ward_name = Column(String(200))
+    ward_id = Column(Integer, ForeignKey("wards.id"))             # set only when number AND name agree with the polygon table
+    constituency = Column(String(120))
+    category = Column(String(80))                                 # spending category; NULL for complaint counts
+    metric = Column(String(30), nullable=False)                   # spend | complaints
+    value = Column(Float, nullable=False)
+    unit = Column(String(12))                                     # INR | count
+    period_label = Column(String(120))                            # exactly what the source says; "not stated in the file" if it says nothing
+    source_file = Column(String(200))
+    untagged = Column(Boolean, default=False)                     # the source's "Untagged / multiple wards" or "Uncategorized" bucket
+
+
 # --------------------------------------------------------------------------- imports / provenance
 class ImportJob(Base):
     __tablename__ = "import_jobs"
@@ -592,6 +627,7 @@ class ExternalIssue(Base):
     status = Column(String(100), index=True)
     mode = Column(String(120))
     location_text = Column(String(500))
+    description = Column(Text)   # real complaint text where the source published it (PII masked on import); NULL otherwise
     lat = Column(Float, index=True)
     lon = Column(Float, index=True)
     source_url = Column(String(1000))
@@ -715,3 +751,48 @@ class WebRecord(Base):
     last_seen_at = Column(DateTime)
     run_id = Column(Integer, ForeignKey("collection_runs.id"))
     __table_args__ = (UniqueConstraint("row_hash", name="uq_web_records_row_hash"),)
+
+
+# --------------------------------------------------------------------------- dashcam
+
+class DashcamSession(Base):
+    __tablename__ = "dashcam_sessions"
+    id              = Column(Integer, primary_key=True)
+    uploaded_by     = Column(Integer, ForeignKey("users.id"), nullable=True)   # NULL for anonymous citizen uploads
+    origin          = Column(String(10), nullable=False, default="officer", server_default="officer")   # officer | citizen
+    created_at      = Column(DateTime, default=now)
+    status          = Column(String(20), default="queued", index=True)
+    # queued | processing | done | failed
+    is_demo         = Column(Boolean, default=False)
+    track_format    = Column(String(10))          # gpx | csv | exif
+    video_filename  = Column(String(300))
+    frame_count     = Column(Integer)
+    detection_count = Column(Integer)
+    error_message   = Column(Text)
+    stored_path     = Column(String(500))
+
+
+class DashcamDetection(Base):
+    __tablename__ = "dashcam_detections"
+    id              = Column(Integer, primary_key=True)
+    source_id       = Column(Integer, ForeignKey("dashcam_sessions.id"), nullable=False, index=True)
+    frame_timestamp = Column(DateTime, nullable=False, index=True)
+    lat             = Column(Float, nullable=False)
+    lon             = Column(Float, nullable=False)
+    damage_class    = Column(String(4), nullable=False, index=True)
+    # D00 | D10 | D20 | D40
+    confidence      = Column(Float, nullable=False)
+    bbox            = Column(JSON, nullable=False)
+    # [x1, y1, x2, y2] normalized 0-1
+    frame_crop_path = Column(String(500))
+    model_version   = Column(String(80), nullable=False)
+    is_demo         = Column(Boolean, default=False, nullable=False)
+    status          = Column(String(20), default="unverified", nullable=False, index=True)
+    # unverified | confirmed | rejected
+    reviewed_by     = Column(Integer, ForeignKey("users.id"))
+    reviewed_at     = Column(DateTime)
+    matched_report_id = Column(Integer, ForeignKey("reports.id"), index=True)
+    __table_args__  = (
+        Index("ix_dashcam_det_latlon", "lat", "lon"),
+        Index("ix_dashcam_det_status_ts", "status", "frame_timestamp"),
+    )

@@ -25,10 +25,20 @@ section[hidden]{display:none}
 .ai-hint .sugg{border:1px solid var(--line);border-left:5px solid var(--inferred);border-radius:var(--r);padding:8px 12px;background:var(--paper)}
 .ai-hint .sugg.sure{border-left-color:var(--citizen)}
 .ai-hint .sugg .row{margin-top:4px}
-</style></head>
+.rcard{margin:10px 0;cursor:pointer;transition:box-shadow .15s}
+.rcard:hover{box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.rcard.sel{box-shadow:0 0 0 2px var(--asphalt)}
+.rcard:focus-visible{outline:3px solid var(--marking);outline-offset:2px}
+.rstats{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0;font-size:1rem}.rstats b{font:700 1.25rem var(--font-head)}
+/* Leaflet route tooltip */
+.route-tooltip{font:700 .88rem var(--font-body);background:var(--asphalt);color:#fff;border:0;border-radius:4px;padding:5px 10px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.route-tooltip::before{display:none}
+/* landmark dropdown */
+#lm-drop button:hover{background:var(--paper)!important}
+#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}</style></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
-<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="about" aria-selected="false">About the data</button><a href="/route">Smart route planner</a></nav>
+<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="explore" aria-selected="false">Explore</button><button role="tab" data-t="plan" aria-selected="false">Plan a route</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="dashcam" aria-selected="false">Dashcam</button><button role="tab" data-t="about" aria-selected="false">About the data</button><a href="/route">Smart route planner</a></nav>
 <span class="spacer"></span><a class="link" href="/gov">Officer sign-in</a></header>
 <div class="banner" id="banner" hidden></div>
 
@@ -52,23 +62,111 @@ section[hidden]{display:none}
  </div>
 </section>
 
+<section id="explore" role="tabpanel" hidden>
+ <div class="hero">
+  <div class="panel">
+   <h1>Explore problem spots</h1>
+   <p class="muted">Where reports are piling up, what dashcam footage officers have confirmed, and which roads are affected. Pick a problem type to filter the map and the list.</p>
+   <div class="banner" id="xp-banner" hidden style="margin:8px 0"></div>
+   <div class="grid g3" id="xp-kpis" aria-live="polite" style="margin:10px 0"></div>
+   <label for="xp-q">Find a road</label><input id="xp-q" type="search" placeholder="e.g. Hosur Road" autocomplete="off">
+   <div id="xp-res" class="chips" style="margin-top:6px"></div>
+   <h4 style="margin-top:14px">Problem type</h4>
+   <div class="chips" id="xp-chips" role="group" aria-label="Filter by problem type"></div>
+   <h4 style="margin-top:16px">Biggest problem spots in view</h4>
+   <ul class="xp-spots" id="xp-spots"></ul>
+   <div class="xp-layers" role="group" aria-label="Map layers">
+    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="reports" checked style="width:auto;min-height:0"> Problems</label>
+    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="cams" checked style="width:auto;min-height:0"> Dashcam findings</label>
+    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="roads" checked style="width:auto;min-height:0"> Roads</label>
+    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="wards" style="width:auto;min-height:0"> Ward boundaries</label>
+   </div>
+   <p class="small muted" style="margin-top:10px">Numbered pins group similar reports that are close together. The square amber markers are dashcam damage that an officer confirmed. Citizen reports are not confirmed faults.</p>
+   <p class="small muted" id="xp-note" aria-live="polite"></p>
+   <p class="small" id="xp-hist"></p>
+  </div>
+  <div id="xp-map" class="map" aria-label="Map of problem spots, dashcam findings and roads"></div>
+ </div>
+</section>
+
+<section id="plan" role="tabpanel" hidden>
+ <div class="hero">
+  <div class="panel">
+   <h1>Plan a route</h1>
+   <p class="muted">Choose a start and destination. Up to three routes are compared by time, distance and citizen-reported problems.</p>
+   <p class="small muted">Want the fastest route set against the best way round reported problems, with every assumption listed? Open the <a href="/route">Smart route planner</a>.</p>
+
+   <!-- Travel mode selector — car only until dedicated OSRM walk/bike servers are configured -->
+   <div style="margin:8px 0 10px">
+    <label class="small" style="display:block;margin-bottom:4px;font-weight:700;color:var(--ink-3)">Travel mode</label>
+    <div class="row" style="gap:6px">
+     <button type="button" class="btn primary sm" data-mode="car" aria-pressed="true" title="Car — driving times">🚗 Car</button>
+    </div>
+    <p class="small muted" id="mode-note" style="margin:4px 0">Driving times. Walk/bike modes require a dedicated routing server (see docs).</p>
+   </div>
+
+   <label for="qa">Start</label>
+   <input id="qa" type="search" placeholder="Road name, landmark or address…" autocomplete="off">
+   <div id="ra"></div>
+   <div class="row" style="margin:6px 0">
+    <button type="button" class="btn sm" id="gpsA">📍 My location</button>
+    <button type="button" class="btn ghost sm" id="pickA">Pick on map</button>
+   </div>
+
+   <label for="qb">Destination</label>
+   <input id="qb" type="search" placeholder="Road name, landmark or address…" autocomplete="off">
+   <div id="rb"></div>
+   <div class="row" style="margin:6px 0">
+    <button type="button" class="btn ghost sm" id="pickB">Pick on map</button>
+    <button type="button" class="btn ghost sm" id="swapAB">⇅ Swap</button>
+   </div>
+
+   <!-- Distance warning (shown dynamically) -->
+   <div id="dist-hint" hidden style="margin:6px 0;padding:6px 10px;border-radius:4px;font-size:.85rem"></div>
+
+   <p class="small muted" id="plantip" aria-live="polite">Choose the start.</p>
+   <button type="button" class="btn primary block" id="findRoutes">Find routes</button>
+   <div id="routeres" aria-live="polite" style="margin-top:10px"></div>
+  </div>
+  <div id="planmap" class="map" aria-label="Map of route alternatives"></div>
+ </div>
+</section>
+
 <section id="report" role="tabpanel" hidden>
  <div class="report-wrap">
   <div>
    <h1>Report a road problem</h1>
-   <p>Place a pin where the problem is. The nearest road and ward are found automatically.</p>
-   <div class="row"><button type="button" class="btn" id="gpsBtn">Use my location</button><span class="muted small">or tap the map</span></div>
-   <div id="pick" class="map" style="margin-top:10px" aria-label="Choose the location"></div>
-   <div id="locbox" class="where muted">No location chosen yet.</div>
+   <p>Search for a landmark or road to jump the map there, then tap to place the pin.</p>
+
+   <!-- LANDMARK SEARCH — above the map so the user finds the area first -->
+   <label for="lm-search">🔍 Search landmark or road</label>
+   <div style="position:relative;z-index:1000">
+    <div style="position:relative">
+     <input id="lm-search" type="search" placeholder="e.g. Lalbagh, MG Road, Forum Mall…" autocomplete="off" style="padding-right:38px">
+     <button type="button" id="lm-clear" title="Clear" aria-label="Clear landmark search"
+       style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.1rem;color:var(--ink-3);display:none">✕</button>
+    </div>
+    <!-- Dropdown floats absolutely over the content below -->
+    <div id="lm-drop" style="display:none;position:absolute;top:100%;left:0;right:0;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r) var(--r);background:var(--card);box-shadow:0 6px 16px rgba(0,0,0,.28);max-height:260px;overflow-y:auto;z-index:9999"></div>
+   </div>
+   <p id="lm-status" style="display:none;font-size:.82rem;margin:4px 0 0;padding:4px 10px;border-radius:4px"></p>
+
+   <div class="row" style="margin:8px 0 4px"><button type="button" class="btn sm" id="gpsBtn">📍 Use my location</button><span class="muted small">or tap the map below</span></div>
+
+   <!-- BIGGER MAP -->
+   <div id="pick" class="map" style="margin-top:4px;height:380px" aria-label="Choose the location"></div>
+   <div id="locbox" class="where muted" style="margin-top:6px">No location chosen yet.</div>
   </div>
+
   <form id="f" novalidate>
    <label for="desc">What do you see? <span class="hint">(write it in your own words, up to 1000 characters)</span></label><textarea id="desc" name="description" rows="3" maxlength="1000" aria-describedby="aihint" placeholder="e.g. There is a huge pothole near the college entrance."></textarea>
    <div id="aihint" class="ai-hint" aria-live="polite"></div>
    <label for="cat">Type of problem</label><select id="cat" name="category" required></select>
-   <label for="rn">Road or landmark <span class="hint">(optional)</span></label><input id="rn" name="road_name" maxlength="200" placeholder="e.g. 80 Feet Road near the bus stop">
+   <label for="rn">Road or landmark <span class="hint">(filled automatically when you pick a spot; edit if needed)</span></label><input id="rn" name="road_name" maxlength="200" placeholder="e.g. 80 Feet Road near the bus stop">
    <label for="ph">Photos <span class="hint">(up to 3, each under 5 MB; location data inside photos is removed)</span></label><input id="ph" type="file" accept="image/*" multiple capture="environment">
    <div class="photo-prev" id="prev"></div>
-   <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label><input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
+   <label for="ct">Contact <span class="hint">(optional, private; never shown publicly)</span></label>
+   <input id="ct" name="contact" maxlength="200" placeholder="Phone or email, only if you want to be reached">
    <p id="ferr" class="notice bad" role="alert" hidden></p>
    <button class="btn primary block" style="margin-top:14px" id="submitBtn">Send report</button>
    <div id="done" aria-live="polite" style="margin-top:14px"></div>
@@ -81,6 +179,38 @@ section[hidden]{display:none}
  <form id="tf" class="card"><label for="ref">Reference</label><input id="ref" required placeholder="IS1A2B3C4D"><label for="tok">Tracking code</label><input id="tok" required autocomplete="off">
  <button class="btn block" style="margin-top:12px">Check status</button></form><div id="tr" aria-live="polite" style="margin-top:14px"></div></div></section>
 
+<section id="dashcam" role="tabpanel" hidden>
+ <div class="page" style="max-width:640px">
+  <h1>Upload dashcam footage</h1>
+  <p class="muted">Upload a short dashcam video and its GPS track. A road-damage detector scans it. Every result is <b>AI-suggested and unverified</b>: nothing appears on the public map until an officer has looked at it and confirmed it. Detections are not proof of negligence or of unfinished work.</p>
+  <div id="dc-off" class="notice bad" hidden>Dashcam uploads are not available on this server right now (the detector is not loaded or uploads are switched off).</div>
+  <div class="card" style="margin:14px 0;padding:16px">
+   <form id="dc-form" novalidate>
+    <label for="dc-video">Dashcam video <span class="hint">(MP4, AVI or MOV)</span></label>
+    <input id="dc-video" type="file" accept=".mp4,.avi,.mov,video/*" required>
+    <label for="dc-track" style="margin-top:12px">GPS track file <span class="hint">(GPX, or CSV with timestamp, lat, lon)</span></label>
+    <input id="dc-track" type="file" accept=".gpx,.csv" required>
+    <details style="margin-top:10px">
+     <summary class="small muted" style="cursor:pointer">No GPS file? Download an example of the format</summary>
+     <button type="button" class="btn" id="dc-dl-gpx" style="margin-top:8px;font-size:.82rem">Download example GPX (central Bengaluru, for testing the format only)</button>
+    </details>
+    <p id="dc-err" class="notice bad" role="alert" hidden style="margin-top:10px"></p>
+    <button class="btn primary block" style="margin-top:14px" id="dc-submit">Upload and scan</button>
+   </form>
+   <div id="dc-done" aria-live="polite" style="margin-top:14px"></div>
+  </div>
+  <div class="card" style="margin:14px 0;padding:16px;font-size:.88rem">
+   <b>How it works</b>
+   <ol style="margin:8px 0;padding-left:18px;line-height:1.9">
+    <li>The video is sampled at 3 frames per second</li>
+    <li>Each frame is scanned by a road-damage detector (cracks and potholes)</li>
+    <li>Each detection is placed on the road using your GPS track</li>
+    <li>An officer reviews it; only confirmed damage is shown on the Road map</li>
+   </ol>
+   <p class="muted small" style="margin-top:8px">Limits: video up to 300 MB, a few uploads per minute. Faces and number plates in frames are not blurred; frames are visible to officers only.</p>
+  </div>
+ </div>
+</section>
 <section id="about" role="tabpanel" hidden><div class="page" style="max-width:760px">
  <h1>About the data</h1>
  <p>InfraSignal puts three kinds of information on one map. They are kept apart so you can see how much to trust each one.</p>
@@ -92,9 +222,12 @@ section[hidden]{display:none}
  <li>A payment record is never treated as proof that work was finished.</li>
  <li>Reports marked <span class="badge b-sample">SAMPLE</span> are synthetic demonstration data, not real complaints.</li>
  <li>Road shapes in the demonstration are approximate and hand-placed. Real centrelines can be loaded by an administrator.</li>
- <li>Your contact details and photos are visible only to authorised staff.</li></ul></div></section>
+ <li>Your contact details and photos are visible only to authorised staff.</li>
+ <li class="small">Credits: road shapes © OpenStreetMap contributors (ODbL) and BBMP/KGIS road centrelines; historical grievances from BBMP Sahaaya, source Bengaluru Smart City Limited, published by the bbmp-citizen-grievances project (ODbL 1.0); Fix My Street and BBMP work orders via OpenCity. Phone numbers and e-mails are removed from any historical text.</li></ul></div></section>
 
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/routes.js"></script>
 <script src="/static/js/citizen.js"></script>
+<script src="/static/js/explore.js"></script>
 </body></html>

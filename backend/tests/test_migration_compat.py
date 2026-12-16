@@ -12,6 +12,19 @@ PG = (os.getenv("TEST_DATABASE_URL") or "").startswith("postgresql")
 NOW = datetime(2026, 1, 15, 10, 0, 0)
 
 
+def _latest_revision():
+    """The newest migration, read from the migration files (so adding a migration does not require editing this test)."""
+    import re
+    revs = {}
+    for f in (BACKEND / "migrations" / "versions").glob("[0-9]*.py"):
+        t = f.read_text(encoding="utf-8")
+        revs[re.search(r"^revision\s*=\s*['\"](\w+)['\"]", t, re.M).group(1)] = re.search(r"^down_revision\s*=\s*['\"]?(\w+)['\"]?", t, re.M).group(1)
+    return next(r for r in revs if r not in revs.values())
+
+
+LATEST = _latest_revision()
+
+
 def scratch_url(kind):
     if kind == "sqlite":
         return "sqlite:///" + tempfile.mktemp(suffix=".db")
@@ -148,7 +161,7 @@ def test_original_prototype_database_without_alembic_version_is_adopted_by_init_
     e = create_engine(url)
     with e.connect() as c:
         assert [tuple(r) for r in c.execute(text("SELECT id, email FROM users"))] == before
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == LATEST
         assert "external_issues" in inspect(e).get_table_names()
         assert c.execute(text("SELECT count(*) FROM work_source_links")).scalar() == 0
     e.dispose()

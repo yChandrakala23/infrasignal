@@ -113,3 +113,28 @@ pre.json{background:var(--paper);border:1px solid var(--line);padding:8px;border
 .leaflet-container{font:inherit}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.topbar,.side{display:none}.shell{display:block}}
+
+/* Dashcam damage view (officer area). Uses the existing design tokens. */
+.cam{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:16px}
+.cam-list{max-height:620px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.cam-item{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:12px;cursor:pointer;flex:none}
+.cam-item.sel{border-color:var(--marking);box-shadow:0 0 0 2px var(--marking)}
+.cam-item img,.cam-item .noimg{width:96px;height:72px;object-fit:cover;border-radius:var(--r);background:var(--kerb);display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--ink-3)}
+.pin-cam{display:block;width:13px;height:13px;margin:1.5px;transform:rotate(45deg);background:#6b4c9a;border:2px solid #fff;border-radius:2px;box-shadow:0 1px 4px #0007}
+@media (max-width:900px){.cam{grid-template-columns:minmax(0,1fr)}}
+
+/* Explore tab (citizen portal). Additive: uses the existing variables and components. */
+.xp-pin{width:26px;height:26px;border-radius:50%;color:#fff;font:700 .8rem/26px var(--font-head);text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.xp-cam{width:14px;height:14px;background:var(--marking);border:2px solid var(--asphalt);transform:rotate(45deg);margin:1px}
+.xp-spots{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.xp-spots button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);cursor:pointer}
+.xp-spots button:hover{border-color:var(--asphalt)}
+.xp-spots i{flex:none;min-width:28px;height:28px;border-radius:50%;color:#fff;font:700 .85rem/28px var(--font-head);text-align:center;font-style:normal}
+.xp-spots small{display:block;color:var(--ink-3)}
+.xp-chip[aria-pressed=true]{background:var(--asphalt);color:#fff;border-color:var(--asphalt)}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.xp-layers{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}
+#xp-kpis.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* Citizen tab bar now has two more tabs (Explore, Dashcam): tighten the side padding on mid-size screens so "Smart route planner" is not cut off. */
+@media (max-width:1480px){.tabs button,.tabs a{padding-left:7px;padding-right:7px}}

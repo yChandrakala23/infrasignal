@@ -1,6 +1,6 @@
 const ME = { views: {} };
 
-const VIEWS = [["overview", "Overview"], ["works", "Works"], ["documents", "Documents"], ["kppp", "KPPP tenders & BOQ"], ["matching", "Matching review"], ["webcrawl", "Live web collection"], ["collection", "Collected data"], ["imports", "Import data"], ["roads", "Roads"], ["contractors", "Contractors"], ["evaluation", "Evaluation"]];
+const VIEWS = [["overview", "Overview"], ["dashcam", "Dashcam damage"], ["works", "Works"], ["documents", "Documents"], ["kppp", "KPPP tenders & BOQ"], ["matching", "Matching review"], ["webcrawl", "Live web collection"], ["collection", "Collected data"], ["imports", "Import data"], ["roads", "Roads"], ["contractors", "Contractors"], ["evaluation", "Evaluation"]];
 let OPTS = null, F = {};
 
 function start(auth) {
@@ -17,7 +17,8 @@ function go(v) {
   history.replaceState(null, "", "#" + v);
   $$(".side button").forEach(b => b.setAttribute("aria-selected", b.dataset.v === v));
   closeDrawer(); const el = $("#view"); el.innerHTML = '<p class="loading">Loading…</p>';
-  ME.views[v](el).catch(e => { el.innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; });
+  const gen = go.gen = (go.gen || 0) + 1;  // a slow view that fails after the officer has moved on must not overwrite the current view
+  ME.views[v](el).catch(e => { if (go.gen === gen) el.innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; });
 }
 
 /* ---------- shared filter bar ---------- */

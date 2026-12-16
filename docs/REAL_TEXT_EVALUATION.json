@@ -1,0 +1,96 @@
+{
+  "n": {
+    "road": 490,
+    "other_categories": 1433
+  },
+  "groups": {
+    "road": {
+      "confident_road_problem": 199,
+      "uncertain": 214,
+      "confident_other": 70,
+      "unsupported_language": 7
+    },
+    "other_categories": {
+      "uncertain": 211,
+      "confident_other": 1181,
+      "confident_road_problem": 22,
+      "unsupported_language": 19
+    }
+  },
+  "by_class": {
+    "road": {
+      "pothole": 66,
+      "construction_roadwork": 56,
+      "other": 70,
+      "damaged_road": 28,
+      "waterlogging": 35,
+      "road_blockage": 14
+    },
+    "other_categories": {
+      "other": 1181,
+      "road_blockage": 9,
+      "damaged_road": 5,
+      "construction_roadwork": 5,
+      "waterlogging": 2,
+      "pothole": 1
+    }
+  },
+  "examples": {
+    "road_declined": [
+      {
+        "id": "20006184",
+        "text": "ROAD SIDE DRAINS SLABS NOT PROPER"
+      },
+      {
+        "id": "20006180",
+        "text": "Immadihalli Main Road (Whitefield) which is in pathetic condition. It's very congested and foot paths are always covered with street vendors."
+      },
+      {
+        "id": "20006170",
+        "text": "broken pavement noticed. Also big gaps between the stones"
+      },
+      {
+        "id": "20006116",
+        "text": "Road side drains Slab is Broken Mobius, Hialt Expert India #59, 8th Main, J C Industrial Estate Yelchnanhalli, kanakapura Main Road, Bangalore-560062 Landmark M"
+      },
+      {
+        "id": "20006111",
+        "text": "Dust is collected at both the sides of divider on Magadi Main Road between Sunkadakatte Bus stop to Byadarahalli Bus stop. Due to heavy vehicles BMTC, trucks et"
+      }
+    ],
+    "non_road_flagged": [
+      {
+        "id": "20006115",
+        "bbmp_category": "Forest",
+        "predicted": "road_blockage",
+        "text": "Removal of tree branches"
+      },
+      {
+        "id": "20006104",
+        "bbmp_category": "Forest",
+        "predicted": "road_blockage",
+        "text": "Removal of dead fallen trees"
+      },
+      {
+        "id": "20006019",
+        "bbmp_category": "Forest",
+        "predicted": "road_blockage",
+        "text": "tree branch fallen on cable wire on the road, kindly remove otherwise it'll fall on someone Walker's No.10 H colony 1st main indiranagar B'lore"
+      },
+      {
+        "id": "20006017",
+        "bbmp_category": "Parks and Play grounds",
+        "predicted": "damaged_road",
+        "text": "kids Play area of Richmond park is damaged"
+      },
+      {
+        "id": "20005933",
+        "bbmp_category": "Others",
+        "predicted": "construction_roadwork",
+        "text": "Construction of cellphone tower beside our apartment,which will create health hazard.please take necessary action to stop the construction."
+      }
+    ]
+  },
+  "model": "tfidf-logreg-v1",
+  "total": 1923
+}

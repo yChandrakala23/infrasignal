@@ -13,3 +13,7 @@ downloaded in the build environment. Load it with
 `python scripts/load_wards.py --regime gba369 --file <downloaded>.kml`; the loader accepts KML and GeoJSON.
 
 Ward numbers belong to their own regime and are never compared across regimes.
+
+| `wards_225.geojson` | `225` | 225 | "bbmpnewwardsfinal225" KML (ward id, English and Kannada names, population fields), supplied in `BBMP_ward_information.zip` (OpenCity/KGIS style export). Converted to GeoJSON by `parse_kml` + `make_valid`, 6-decimal coordinates. The ward numbers/names match the supplied 225-ward constituency CSV for 213 of 225 wards (spelling differences in the rest). | Not stated in the supplied file; treat as BBMP/KGIS public data and confirm before redistributing |
+
+A second 225-ward KML in the same zip (`bbmp225wards`, id 2 = "Chowdeswari Ward") is an earlier numbering of the 225 delimitation (195 of 225 names match). It is **not** loaded; do not mix it with the file above.

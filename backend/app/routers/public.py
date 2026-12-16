@@ -1,7 +1,7 @@
 """Public portal API. No login. Never returns contact details, internal notes, photos or unverified cluster-work links."""
 import io, json, os, secrets, uuid
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from PIL import Image
 from shapely.geometry import shape, mapping
 from sqlalchemy import func
@@ -10,7 +10,7 @@ from ..db import get_db
 from .. import models as m, spatial, scope
 from ..deps import BBOX, CATEGORIES, UPLOAD
 from .. import complaint_nlp as nlp
-from ..ratelimit import classify_limiter
+from ..ratelimit import classify_limiter, dashcam_upload_limiter
 from ..pipeline import locate_report, recluster, road_gov_status
 from ..photohash import dhash
 from ..security import hash_secret
@@ -239,6 +239,26 @@ def external_issue_ward_summary(db: Session = Depends(get_db)):
     }
 
 
+@router.get("/api/public/wards/summaries")
+def ward_summaries(dataset: str = "", ward: str = "", db: Session = Depends(get_db)):
+    """Published ward / constituency totals (spending by category, Fix My Street complaints per ward). No row-level detail exists
+    for these, so they are totals only. Ward numbers are those of the 198-ward map (regime field)."""
+    q = db.query(m.WardSummary)
+    if dataset:
+        q = q.filter(m.WardSummary.dataset == dataset)
+    if ward:
+        q = q.filter(m.WardSummary.ward_number == ward)
+    rows = q.order_by(m.WardSummary.dataset, m.WardSummary.ward_number, m.WardSummary.category).limit(6000).all()
+    datasets = [d for (d,) in db.query(m.WardSummary.dataset).distinct().order_by(m.WardSummary.dataset)]
+    return {
+        "datasets": datasets,
+        "rows": [{"dataset": r.dataset, "level": r.level, "regime": r.regime, "ward_number": r.ward_number, "ward_name": r.ward_name,
+                  "constituency": r.constituency, "category": r.category, "metric": r.metric, "value": r.value, "unit": r.unit,
+                  "period": r.period_label, "untagged": bool(r.untagged), "source_file": r.source_file} for r in rows],
+        "note": "Published totals with no work-level detail. Spending files do not state their period. Not added to payments or works.",
+    }
+
+
 _ward_geo_cache = {}
 
 
@@ -362,6 +382,82 @@ def road_profile(road_id: int, db: Session = Depends(get_db)):
                                        "This does not mean no work was done." if not works else
                                        "Records marked 'inferred' were matched by road name only and have not been confirmed."),
             "bbox": [min(s.minx for s in segs), min(s.miny for s in segs), max(s.maxx for s in segs), max(s.maxy for s in segs)] if segs else None}
+
+
+@router.get("/api/public/dashcam")
+def public_dashcam(db: Session = Depends(get_db)):
+    """Officer-confirmed dashcam damage for the public map: place, type and date only, never images."""
+    D = m.DashcamDetection
+    rows = db.query(D).filter(D.status == "confirmed").order_by(D.frame_timestamp.desc()).limit(2000).all()
+    return {"detections": [{"lat": round(d.lat, 5), "lon": round(d.lon, 5), "damage_class": d.damage_class,
+                            "date": d.frame_timestamp.date() if d.frame_timestamp else None, "sample": bool(d.is_demo)} for d in rows]}
+
+
+# ---------------------------------------------------------------------------
+# Public dashcam upload (citizens, no login). Safe by construction: rate-limited, size-capped, type-checked by content,
+# stored under a server-chosen name, always unverified, and never shown on the public map until an officer confirms it.
+# ---------------------------------------------------------------------------
+
+@router.post("/api/public/dashcam/upload", status_code=202)
+async def public_dashcam_upload(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    video: UploadFile = File(...),
+    track_file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Accept dashcam footage plus a GPS track from a resident. These uploads are real (is_demo is false) and are marked
+    origin = "citizen"; every detection starts "unverified" and only an officer's confirmation makes it public."""
+    import os
+    from pathlib import Path
+    from ..db import SessionLocal
+    from .. import dashcam_detector, dashcam_upload as up
+    from ..dashcam_pipeline import run_pipeline
+
+    if os.getenv("DASHCAM_PUBLIC_UPLOAD", "1").strip().lower() in ("0", "false", "no", "off"):
+        raise HTTPException(403, detail="Public dashcam upload is switched off on this server")
+    dashcam_upload_limiter.check(request, "dashcam_upload")
+    if dashcam_detector._model is None:
+        raise HTTPException(503, detail="Detection unavailable: model weights not loaded")
+    pending = db.query(func.count(m.DashcamSession.id)).filter(m.DashcamSession.origin == "citizen",
+                                                               m.DashcamSession.status.in_(["queued", "processing"])).scalar()
+    if pending >= int(os.getenv("DASHCAM_MAX_PENDING_CITIZEN", "5")):
+        raise HTTPException(429, detail="Several uploads are still being processed. Please try again in a few minutes.")
+
+    video_ext = Path(video.filename or "").suffix.lower()
+    track_ext = Path(track_file.filename or "").suffix.lower()
+    if video_ext not in up.VIDEO_EXTS:
+        raise HTTPException(400, detail="Video must be MP4, AVI or MOV")
+    if track_ext not in up.TRACK_EXTS:
+        raise HTTPException(400, detail="Track file must be GPX or CSV")
+    video_bytes = await up.read_limited(video, up.limits()["video"], "video")
+    track_bytes = await up.read_limited(track_file, up.limits()["track"], "GPS track file")
+    up.check_video(video_bytes, video_ext)
+    up.check_track(track_bytes, track_ext)
+
+    track_format = "gpx" if track_ext == ".gpx" else "csv"
+    session = m.DashcamSession(uploaded_by=None, origin="citizen", status="queued", is_demo=False,
+                               track_format=track_format, video_filename=f"video{video_ext}")
+    db.add(session); db.flush()
+    session_dir = up.new_session_dir(os.getenv("UPLOAD_DIR", "uploads"), session.id)
+    (session_dir / f"video{video_ext}").write_bytes(video_bytes)
+    (session_dir / f"track.{track_format}").write_bytes(track_bytes)
+    session.stored_path = str(session_dir)
+    db.commit()
+
+    def _bg(session_id):
+        import logging
+        bg_db = SessionLocal()
+        try:
+            run_pipeline(session_id, bg_db)
+        except Exception as exc:
+            logging.getLogger("dashcam").error("Public pipeline failed for session %d: %s", session_id, exc)
+        finally:
+            bg_db.close()
+
+    background_tasks.add_task(_bg, session.id)
+    return {"session_id": session.id, "status": "queued",
+            "message": "Your footage is being processed. Detections are AI-suggested and unverified; they appear on the public map only after an officer confirms them."}
 
 
 @router.get("/api/public/stats")

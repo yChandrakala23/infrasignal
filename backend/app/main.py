@@ -7,16 +7,16 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from .db import SessionLocal, init_db, is_postgres
 from . import models as m
-from .routers import auth, public, gov, authority, admin, collection, route_planner, kppp
+from .routers import auth, public, gov, authority, admin, collection, route_planner, routes, kppp, dashcam
 from .security import hash_pw
-from . import spatial
+from . import spatial, dashcam_detector
 
 BASE = os.path.dirname(os.path.dirname(__file__))
 app = FastAPI(title="InfraSignal API", version="0.6",
               description="Civic infrastructure transparency: government work records, mapped roads, citizen reports.")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
-for r in (auth.router, public.router, route_planner.router, gov.router, kppp.router, collection.router, authority.router, admin.router):
+for r in (auth.router, public.router, routes.router, route_planner.router, gov.router, kppp.router, collection.router, authority.router, admin.router, dashcam.router):
     app.include_router(r)
 
 
@@ -37,6 +37,7 @@ def startup():
         if os.getenv(variable, "").startswith("CHANGE_ME"):
             raise RuntimeError(f"Replace {variable} in .env before starting InfraSignal")
     init_db()
+    dashcam_detector.load_model()   # no-op (logged) when DASHCAM_MODEL_PATH / weights are absent
     db = SessionLocal()
     try:
         seed_accounts(db)
@@ -84,6 +85,11 @@ def root():
 @app.get("/citizen")
 def citizen_page():
     return _page("citizen.html")
+
+
+@app.get("/gov/dashcam")
+def dashcam_page():
+    return RedirectResponse("/gov#dashcam")
 
 
 @app.get("/route")

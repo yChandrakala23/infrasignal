@@ -28,3 +28,4 @@ beautifulsoup4>=4.12,<5          # BBMP connector: reads dataset pages
 APScheduler>=3.10,<4
 reportlab>=4.2,<5                # optional scheduled BBMP collection (off unless enabled)
 # Optional: pip install playwright && playwright install chromium   (only used for pages whose links are added by JavaScript; BBMP_USE_PLAYWRIGHT=1)
+pydantic>=2,<3

@@ -1,0 +1,7 @@
+# Dashcam road damage detection — optional dependencies
+# Install with: pip install -r requirements-dashcam.txt
+# Not included in requirements.txt to keep the base Docker image lean.
+# Set DASHCAM_ENABLED=1 in docker-compose.yml to auto-install.
+ultralytics>=8.0,<9      # YOLOv8 inference and training
+opencv-python-headless>=4.8,<5  # frame extraction from video (headless = no GUI, works in Docker)
+hypothesis>=6.0,<7       # property-based testing (test-only)

@@ -53,6 +53,7 @@ def import_roads(db, features, source: str, is_approx=False, is_demo=False, regi
     wgeoms = [shape(json.loads(w.geojson)) for w in wards]
     tree = STRtree(wgeoms) if wgeoms else None
     stats = {"roads": 0, "segments": 0, "skipped_existing": 0, "segments_without_ward": 0, "regime": regime}
+    known_refs = {r for (r,) in db.query(m.Road.source_ref).filter(m.Road.source == source, m.Road.source_ref.isnot(None))}
     for f in features:
         props = f.get("properties") or {}
         try:
@@ -65,9 +66,11 @@ def import_roads(db, features, source: str, is_approx=False, is_demo=False, regi
         name = (props.get("name") or "").strip() or None
         ref = props.get("source_ref") or props.get("osm_id") or props.get("@id") or props.get("id")
         ref = str(ref) if ref not in (None, "") else None
-        if ref and db.query(m.Road.id).filter_by(source=source, source_ref=ref).first():
+        if ref and ref in known_refs:
             stats["skipped_existing"] += 1
             continue
+        if ref:
+            known_refs.add(ref)
         road = m.Road(name=name, name_norm=norm_road_name(name) if name else None,
                       road_class=props.get("road_class") or props.get("highway"), source=source,
                       source_ref=ref, is_approx=bool(props.get("is_approx", is_approx)), is_demo=is_demo)
@@ -114,6 +117,11 @@ def import_roads(db, features, source: str, is_approx=False, is_demo=False, regi
         stats["roads"] += 1
     db.commit()
     spatial.sync_postgis(db)
+    try:   # ward of each new segment under every loaded ward map (see ward_assign.py)
+        from .ward_assign import assign_segment_wards
+        stats["segment_wards"] = assign_segment_wards(db)
+    except Exception as e:   # never let this stop a road import
+        stats["segment_wards_error"] = str(e)
     return stats
 
 

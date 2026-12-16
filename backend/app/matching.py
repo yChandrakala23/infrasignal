@@ -540,6 +540,10 @@ def link_roads_to_works(db: Session, user=None, regime=None):
         m.RoadSegment.ward_number,
     ).distinct():
         ward_by_road.setdefault(rid, set()).add((regime_, num))
+    # the ward of each segment under every other loaded map (198 / 225 / 243), so a roadwork recorded under any of them can be compared
+    for rid, regime_, num in db.query(m.RoadSegment.road_id, m.SegmentWard.regime, m.SegmentWard.number).join(
+            m.SegmentWard, m.SegmentWard.segment_id == m.RoadSegment.id).filter(m.SegmentWard.number.isnot(None)).distinct():
+        ward_by_road.setdefault(rid, set()).add((regime_, num))
 
     inverted_index = {}
     for name in by_name:

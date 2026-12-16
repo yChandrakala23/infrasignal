@@ -1,0 +1,182 @@
+[
+ {
+  "test": "citizen loads",
+  "ok": true,
+  "detail": "InfraSignal: report and follow Bengaluru road problems"
+ },
+ {
+  "test": "citizen map initialised",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "citizen tab plan opens",
+  "ok": true,
+  "detail": "visible=True"
+ },
+ {
+  "test": "citizen tab report opens",
+  "ok": true,
+  "detail": "visible=True"
+ },
+ {
+  "test": "citizen tab track opens",
+  "ok": true,
+  "detail": "visible=True"
+ },
+ {
+  "test": "citizen tab about opens",
+  "ok": true,
+  "detail": "visible=True"
+ },
+ {
+  "test": "citizen tab map opens",
+  "ok": true,
+  "detail": "visible=True"
+ },
+ {
+  "test": "citizen no JS errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "explore opens from #explore link",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "explore map initialised",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "explore KPI tiles filled",
+  "ok": true,
+  "detail": "85 citizen reports"
+ },
+ {
+  "test": "explore lists problem spots",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "explore 'Problems' toggle hides and restores the pins",
+  "ok": true,
+  "detail": "pins 16 -> 1 -> 16"
+ },
+ {
+  "test": "explore 'Ward boundaries' toggle draws the ward map",
+  "ok": true,
+  "detail": "shapes 26 -> 271"
+ },
+ {
+  "test": "explore road search returns roads",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "explore no JS errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "dashcam tab shows the AI-suggested / unverified disclosure",
+  "ok": true,
+  "detail": "upload dashcam footage  upload a short dashcam video and its gps track. a road-d"
+ },
+ {
+  "test": "dashcam upload accepted from the browser",
+  "ok": true,
+  "detail": "uploaded. reference: 5  your footage is being processed. detections are ai-suggested and unverified; they appear on the public map only after an officer confirm"
+ },
+ {
+  "test": "dashcam tab no JS errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "about tab credits OpenStreetMap, KGIS and ODbL",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "route planner loads + map",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "route planner no JS errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "gov signs in, sidebar",
+  "ok": true,
+  "detail": "['Overview', 'Dashcam damage', 'Works', 'Documents', 'KPPP tenders & BOQ', 'Matching review', 'Live web collection', 'Collected data', 'Import data', 'Roads', 'Contractors', 'Evaluation']"
+ },
+ {
+  "test": "gov view dashcam",
+  "ok": true,
+  "detail": "Dashcam damage |  | The model suggests damage in footage; an officer decides. Only confirmed f"
+ },
+ {
+  "test": "gov view works",
+  "ok": true,
+  "detail": "Road works | Sort | Newest first | Largest amount | Earliest deadline | Latest work order | Search des"
+ },
+ {
+  "test": "gov view documents",
+  "ok": true,
+  "detail": "Documents |  | Upload PDFs (notices, BOQs, sanctions, orders, bills, payment advices, completi"
+ },
+ {
+  "test": "gov view kppp",
+  "ok": true,
+  "detail": "KPPP tenders & BOQ |  | Tenders from the Karnataka Public Procurement Portal (kppp.karnataka.g"
+ },
+ {
+  "test": "gov view matching",
+  "ok": true,
+  "detail": "Matching review | Run matching now |  | Exact identifiers (job number, tender ID, work/contract "
+ },
+ {
+  "test": "gov view collection",
+  "ok": true,
+  "detail": "Collected data |  | Work orders and payments collected from BBMP open data (data.opencity.in)."
+ },
+ {
+  "test": "gov view imports",
+  "ok": true,
+  "detail": "Import data |  | Upload a CSV or Excel export (BBMP work orders, KPPP tender lists, OpenCity f"
+ },
+ {
+  "test": "gov view roads",
+  "ok": true,
+  "detail": "Roads |  | All mapped roads, with or without a government record. Roads with citizen reports b"
+ },
+ {
+  "test": "gov view contractors",
+  "ok": true,
+  "detail": "Contractors |  | Names are normalised (M/s, Pvt Ltd and spelling variants) so one contractor i"
+ },
+ {
+  "test": "gov view evaluation",
+  "ok": true,
+  "detail": "Evaluation | Run again | All documents, records and complaints used here are synthetic and wer"
+ },
+ {
+  "test": "officer no JS errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "authority signs in",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "authority no JS errors",
+  "ok": true,
+  "detail": ""
+ }
+]

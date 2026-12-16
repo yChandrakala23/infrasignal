@@ -37,3 +37,4 @@ class SlidingWindow:
 classify_limiter = SlidingWindow("CLASSIFY_RATE_PER_MINUTE", 30)
 route_limiter = SlidingWindow("ROUTE_RATE_PER_MINUTE", 20)
 geocode_limiter = SlidingWindow("GEOCODE_RATE_PER_MINUTE", 40)
+dashcam_upload_limiter = SlidingWindow("DASHCAM_UPLOAD_RATE_PER_MIN", 3)
