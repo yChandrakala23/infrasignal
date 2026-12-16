@@ -217,7 +217,7 @@ def recluster(db: Session, run_alert_rules: bool = True):
     # stale suggested cluster links are rebuilt; human decisions stay
     db.query(m.RecordLink).filter(m.RecordLink.a_type == "cluster", m.RecordLink.status == "suggested",
                                   m.RecordLink.a_id.in_([c for c in old])).delete(synchronize_session=False) if old else None
-    road_names = {x.id: x.name for x in db.query(m.Road)}
+    road_names = dict(db.query(m.Road.id, m.Road.name).all())
     touched = set()
     for lab, idxs in groups.items():
         members = [free[i] for i in idxs]

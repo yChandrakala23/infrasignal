@@ -35,10 +35,10 @@ section[hidden]{display:none}
 .route-tooltip::before{display:none}
 /* landmark dropdown */
 #lm-drop button:hover{background:var(--paper)!important}
-#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}</style></head>
+#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}</style><link rel="stylesheet" href="/static/css/citizen.css"></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
-<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="explore" aria-selected="false">Explore</button><button role="tab" data-t="plan" aria-selected="false">Plan a route</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="dashcam" aria-selected="false">Dashcam</button><button role="tab" data-t="about" aria-selected="false">About the data</button><a href="/route">Smart route planner</a></nav>
+<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="explore" aria-selected="false">Explore</button><button role="tab" data-t="plan" aria-selected="false">Directions</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="dashcam" aria-selected="false">Dashcam</button><button role="tab" data-t="about" aria-selected="false">About the data</button><a href="/route">Smart route planner</a></nav>
 <span class="spacer"></span><a class="link" href="/gov">Officer sign-in</a></header>
 <div class="banner" id="banner" hidden></div>
 
@@ -54,6 +54,7 @@ section[hidden]{display:none}
    <div class="legend" style="flex-direction:column;gap:4px">
     <span style="color:#5b6770">Road, no reports</span><span style="color:#c4781a">Road with 1–2 reports</span><span style="color:#b3261e">Road with 3 or more reports</span><span style="color:#6b4c9a">Purple dots: historical BBMP Fix My Street locations</span></div>
    <p class="small muted" style="margin-top:8px">Large circles are groups of similar InfraSignal citizen reports. Small teal dots are individual InfraSignal reports. Purple dots are historical BBMP Fix My Street records from 2022, not live submissions. Ward-level Sahaaya grievances are counted separately and are not assigned invented map coordinates.</p>
+   <label class="row" style="font-weight:400"><input type="checkbox" id="extOn" style="width:auto;min-height:0"> Show historical Fix My Street dots (2022)</label>
    <label class="row" style="font-weight:400"><input type="checkbox" id="wardsOn" style="width:auto;min-height:0"> Show ward boundaries</label>
    <p class="small muted" id="mapnote"></p>
    <div id="externalSummary" class="small" aria-live="polite"></div>
@@ -64,69 +65,46 @@ section[hidden]{display:none}
 
 <section id="explore" role="tabpanel" hidden>
  <div class="hero">
-  <div class="panel">
-   <h1>Explore problem spots</h1>
-   <p class="muted">Where reports are piling up, what dashcam footage officers have confirmed, and which roads are affected. Pick a problem type to filter the map and the list.</p>
-   <div class="banner" id="xp-banner" hidden style="margin:8px 0"></div>
-   <div class="grid g3" id="xp-kpis" aria-live="polite" style="margin:10px 0"></div>
-   <label for="xp-q">Find a road</label><input id="xp-q" type="search" placeholder="e.g. Hosur Road" autocomplete="off">
-   <div id="xp-res" class="chips" style="margin-top:6px"></div>
-   <h4 style="margin-top:14px">Problem type</h4>
+  <div class="panel"><div class="pad">
+   <input id="xp-q" type="search" placeholder="Search Bengaluru roads" aria-label="Find a road" autocomplete="off">
+   <div id="xp-res"></div>
+   <div class="kpis" id="xp-kpis" aria-live="polite"></div>
+   <div id="xp-profile"></div>
    <div class="chips" id="xp-chips" role="group" aria-label="Filter by problem type"></div>
    <h4 style="margin-top:16px">Biggest problem spots in view</h4>
-   <ul class="xp-spots" id="xp-spots"></ul>
-   <div class="xp-layers" role="group" aria-label="Map layers">
-    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="reports" checked style="width:auto;min-height:0"> Problems</label>
-    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="cams" checked style="width:auto;min-height:0"> Dashcam findings</label>
-    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="roads" checked style="width:auto;min-height:0"> Roads</label>
-    <label class="row" style="font-weight:400"><input type="checkbox" data-xl="wards" style="width:auto;min-height:0"> Ward boundaries</label>
-   </div>
-   <p class="small muted" style="margin-top:10px">Numbered pins group similar reports that are close together. The square amber markers are dashcam damage that an officer confirmed. Citizen reports are not confirmed faults.</p>
+   <ul class="spots" id="xp-spots"></ul>
+   <p class="small muted" style="margin-top:12px">Numbered pins group similar reports that are close together. Purple diamonds are dashcam damage an officer confirmed. Citizen reports are not confirmed faults.</p>
    <p class="small muted" id="xp-note" aria-live="polite"></p>
-   <p class="small" id="xp-hist"></p>
+  </div></div>
+  <div class="layers" role="group" aria-label="Map layers">
+   <label><input type="checkbox" data-xl="reports" checked> Problems</label>
+   <label><input type="checkbox" data-xl="cams" checked> Dashcam</label>
+   <label><input type="checkbox" data-xl="roads" checked> Roads</label>
+   <label><input type="checkbox" data-xl="wards"> Wards</label>
   </div>
-  <div id="xp-map" class="map" aria-label="Map of problem spots, dashcam findings and roads"></div>
+  <div id="xp-map" class="map" aria-label="Map of reported road problems"></div>
  </div>
 </section>
 
 <section id="plan" role="tabpanel" hidden>
  <div class="hero">
   <div class="panel">
-   <h1>Plan a route</h1>
-   <p class="muted">Choose a start and destination. Up to three routes are compared by time, distance and citizen-reported problems.</p>
-   <p class="small muted">Want the fastest route set against the best way round reported problems, with every assumption listed? Open the <a href="/route">Smart route planner</a>.</p>
-
-   <!-- Travel mode selector — car only until dedicated OSRM walk/bike servers are configured -->
-   <div style="margin:8px 0 10px">
-    <label class="small" style="display:block;margin-bottom:4px;font-weight:700;color:var(--ink-3)">Travel mode</label>
-    <div class="row" style="gap:6px">
-     <button type="button" class="btn primary sm" data-mode="car" aria-pressed="true" title="Car — driving times">🚗 Car</button>
+   <div class="dir">
+    <h1>Directions</h1>
+    <div class="fields">
+     <span class="dot-a" aria-hidden="true"></span>
+     <div class="combo"><input id="qa" type="text" role="combobox" aria-label="Starting point" aria-expanded="false" aria-controls="ra" aria-autocomplete="list" placeholder="Choose starting point" autocomplete="off"><ul class="sugg" id="ra" role="listbox" hidden></ul></div>
+     <button type="button" id="swapAB" aria-label="Swap start and destination" title="Swap start and destination">&#8645;</button>
+     <span class="dot-b" aria-hidden="true"></span>
+     <div class="combo"><input id="qb" type="text" role="combobox" aria-label="Destination" aria-expanded="false" aria-controls="rb" aria-autocomplete="list" placeholder="Choose destination" autocomplete="off"><ul class="sugg" id="rb" role="listbox" hidden></ul></div>
     </div>
-    <p class="small muted" id="mode-note" style="margin:4px 0">Driving times. Walk/bike modes require a dedicated routing server (see docs).</p>
+    <p id="plantip" aria-live="polite">Search a place, paste coordinates, or click the map. Routes are compared by time, distance and road problems.</p>
    </div>
-
-   <label for="qa">Start</label>
-   <input id="qa" type="search" placeholder="Road name, landmark or address…" autocomplete="off">
-   <div id="ra"></div>
-   <div class="row" style="margin:6px 0">
-    <button type="button" class="btn sm" id="gpsA">📍 My location</button>
-    <button type="button" class="btn ghost sm" id="pickA">Pick on map</button>
-   </div>
-
-   <label for="qb">Destination</label>
-   <input id="qb" type="search" placeholder="Road name, landmark or address…" autocomplete="off">
-   <div id="rb"></div>
-   <div class="row" style="margin:6px 0">
-    <button type="button" class="btn ghost sm" id="pickB">Pick on map</button>
-    <button type="button" class="btn ghost sm" id="swapAB">⇅ Swap</button>
-   </div>
-
-   <!-- Distance warning (shown dynamically) -->
-   <div id="dist-hint" hidden style="margin:6px 0;padding:6px 10px;border-radius:4px;font-size:.85rem"></div>
-
-   <p class="small muted" id="plantip" aria-live="polite">Choose the start.</p>
-   <button type="button" class="btn primary block" id="findRoutes">Find routes</button>
-   <div id="routeres" aria-live="polite" style="margin-top:10px"></div>
+   <div id="routeres" aria-live="polite"></div>
+  </div>
+  <div class="layers" role="group" aria-label="Map layers">
+   <label><input type="checkbox" data-layer="spots" checked> Problems on route</label>
+   <label><input type="checkbox" data-layer="cams" checked> Dashcam on route</label>
   </div>
   <div id="planmap" class="map" aria-label="Map of route alternatives"></div>
  </div>

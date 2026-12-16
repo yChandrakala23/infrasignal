@@ -9,7 +9,7 @@ function show(t) {
   if (t === "plan")   { initPlan(); setTimeout(planResize, 50); }
   if (t === "explore" && window.initExplore) { initExplore(); }
 }
-tabs.forEach(b => b.onclick = () => { show(b.dataset.t); history.replaceState(null, "", "#" + b.dataset.t); });
+tabs.forEach(b => b.onclick = () => { show(b.dataset.t); history.replaceState(null, "", "#" + b.dataset.t); if (b.dataset.t === "plan" && window.writeHash) writeHash(); });
 
 /* ═══════════════════════════════════════
    PUBLIC MAP
@@ -19,7 +19,8 @@ const roadColor = n => n >= 3 ? "#b3261e" : n >= 1 ? "#c4781a" : "#5b6770";
 async function initPub() {
   if (pubMap) return;
   pubMap = baseMap("pub");
-  roadLayer = L.layerGroup().addTo(pubMap); clusterLayer = L.layerGroup().addTo(pubMap); externalLayer = L.layerGroup().addTo(pubMap);
+  roadLayer = L.layerGroup().addTo(pubMap); clusterLayer = L.layerGroup().addTo(pubMap); externalLayer = L.layerGroup();
+  $("#extOn").onchange = e => { if (e.target.checked) { externalLayer.addTo(pubMap); loadExternalIssues(); } else pubMap.removeLayer(externalLayer); };
   pubMap.on("moveend", () => { loadRoads(); loadExternalIssues(); });
   await Promise.all([loadRoads(), loadReports(), loadExternalIssues(), stats()]);
   $("#wardsOn").onchange = async e => {
@@ -65,7 +66,7 @@ async function loadReports() {
     .bindPopup(`${esc(CAT[r.category] || r.category)}<br>${dt(r.date)}${r.demo ? '<br><span class="badge b-sample">SAMPLE</span>' : ""}`));
 }
 async function loadExternalIssues() {
-  if (!externalLayer) return;
+  if (!externalLayer || !$("#extOn").checked) return;
   const my = ++externalReq, b = pubMap.getBounds();
   const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
   const g = await api("/api/public/external-issues/map?bbox=" + encodeURIComponent(bbox));
@@ -333,7 +334,10 @@ $("#tf").onsubmit = async e => {
   } catch (x) { $("#tr").innerHTML = `<div class="notice bad">${esc(x.message)}</div>`; }
 };
 try { const s = JSON.parse(localStorage.getItem("is_last")); if (s) { $("#ref").value = s.ref; $("#tok").value = s.token; } } catch { }
-show(["map", "explore", "plan", "report", "track", "dashcam", "about"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "map");
+const TAB_IDS = ["map", "explore", "plan", "report", "track", "dashcam", "about"];
+const hashTab = () => location.hash.slice(1).split("/")[0];
+show(TAB_IDS.includes(hashTab()) ? hashTab() : "map");
+window.addEventListener("hashchange", () => { if (TAB_IDS.includes(hashTab())) show(hashTab()); });
 
 // ---------------------------------------------------------------------------
 // Dashcam upload (citizen tab) and the confirmed-damage layer on the public map

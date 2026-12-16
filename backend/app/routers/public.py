@@ -153,10 +153,11 @@ def public_map(db: Session = Depends(get_db)):
     clusters = db.query(m.Cluster).filter(m.Cluster.status.notin_(["rejected", "dissolved"])).all()
     rejected = {c.id for c in db.query(m.Cluster).filter_by(status="rejected")}
     singles = [r for r in db.query(m.Report).filter(m.Report.is_duplicate.is_(False)) if r.cluster_id is None or r.cluster_id in rejected]
-    roads = {r.id: r.name for r in db.query(m.Road)}
+    ids = {c.road_id for c in clusters if c.road_id}   # names for these roads only: a full road map has 100,000+ rows
+    roads = dict(db.query(m.Road.id, m.Road.name).filter(m.Road.id.in_(ids)).all()) if ids else {}
     return {"clusters": [{"id": c.id, "lat": round(c.lat, 5), "lon": round(c.lon, 5), "category": c.category, "count": c.report_count,
                           "status": c.public_status, "first": c.first_at, "last": c.last_at,
-                          "road": roads.get(c.road_id) if c.road_id else None, "ward": c.ward_label} for c in clusters],
+                          "road": (roads.get(c.road_id) or "Unnamed road") if c.road_id else None, "ward": c.ward_label} for c in clusters],
             "reports": [{"lat": round(r.lat, 5), "lon": round(r.lon, 5), "category": r.category, "date": r.created_at.date(),
                          "demo": r.is_demo, "status": r.status} for r in singles]}
 
@@ -472,4 +473,5 @@ def stats(db: Session = Depends(get_db)):
             "fix_my_street_records": q(func.count(m.ExternalIssue.id)).filter(m.ExternalIssue.source == "fix_my_street").scalar(),
             "sahaaya_grievances": q(func.count(m.ExternalIssue.id)).filter(m.ExternalIssue.source == "sahaaya").scalar(),
             "by_category": dict(q(m.Report.category, func.count(m.Report.id)).filter(m.Report.is_duplicate.is_(False)).group_by(m.Report.category)),
-            "ward_regime": spatial.primary_regime(db)}
+            "ward_regime": spatial.primary_regime(db),
+            "sample_roadworks": q(func.count(m.Roadwork.id)).filter(scope.visible_works(), m.Roadwork.is_demo.is_(True)).scalar()}

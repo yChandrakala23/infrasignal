@@ -1,396 +1,297 @@
-/* Citizen portal: "Plan a route" tab.
-   Improvements over the original:
-   - Travel mode selector (car / walk / bike) with per-mode icons and speed notes
-   - Landmark / address geocoding via /api/public/routes/geocode (Nominatim) in addition to road search
-   - Distance warning before firing a very long request
-   - Turn-by-turn directions panel (collapsible per route)
-   - Issue recency badge ("report from X days ago") on worst-spot details
-   - Friendly OSRM-unavailable message
-   - Keyboard-accessible mode buttons
-*/
+/* Citizen portal: "Directions" tab. Calls GET /api/public/routes, draws the alternatives and compares them.
+   Loaded after common.js and before citizen.js (citizen.js calls initPlan() when the tab opens). */
+let planMap, planData = null, planSel = 0, planPick = null, planReq = 0;
+const planPts = { a: null, b: null }, planMarks = {};
+let planLines, planSpots, planCams;
 
-let planMap, planPts = { a: null, b: null }, planMarks = {}, planPick = null,
-    planLines = [], planIssueLayer, planData = null, planSel = 0, planMode = "car";
+const CAM_CLASS = { D00: "Longitudinal crack", D10: "Transverse crack", D20: "Alligator crack", D40: "Pothole" };
+const CAM_COLOR = "#7b1fa2";
+const TAGS = { recommended: ["b-ok", "Recommended"], quickest: ["b-official", "Fastest"], fewest_problems: ["b-citizen", "Fewest problems"] };
 
-const ROUTE_COLOR = ["#1b6fa8", "#6b3fa0", "#b36b00"];
-const TAGS = {
-  recommended:      ["b-ok",       "Recommended"],
-  quickest:         ["b-official", "Quickest"],
-  fewest_problems:  ["b-citizen",  "Fewest problems"],
-};
-const MODE_META = {
-  car:  { icon: "🚗", label: "Car",        note: "Driving times, car-profile routing" },
-  bike: { icon: "🚲", label: "Bike",       note: "Cycling times; potholes & cracks weighted higher" },
-  walk: { icon: "🚶", label: "Walk",       note: "Walking times; footpath & drainage issues weighted higher" },
-};
+const fmtMin = m => { const t = Math.max(1, Math.round(m)); return t < 60 ? t + " min" : Math.floor(t / 60) + " hr" + (t % 60 ? " " + (t % 60) + " min" : ""); };
+const fmtKm = k => k < 1 ? Math.round(k * 1000) + " m" : k.toFixed(1) + " km";
+/* "12.97, 77.59" typed or pasted into a box is a place, not a road name */
+function parseLatLon(q) {
+  const m = q.trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = +m[1], lon = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+const coordText = p => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
 
-/* ── init ── */
+/* ---------- setup ---------- */
 function initPlan() {
   if (planMap) return;
-  planMap = baseMap("planmap");
-  planIssueLayer = L.layerGroup().addTo(planMap);
-
-  // Click on map: if pick mode is armed use that; otherwise set A first then B
+  planMap = baseMap("planmap", { zoomControl: false });
+  L.control.zoom({ position: "bottomright" }).addTo(planMap);
+  planLines = L.layerGroup().addTo(planMap);
+  planSpots = L.layerGroup().addTo(planMap);
+  planCams = L.layerGroup().addTo(planMap);
   planMap.on("click", e => {
-    if (planPick) {
-      setPlanPoint(planPick, e.latlng.lat, e.latlng.lng, "Pin on map");
-    } else if (!planPts.a) {
-      setPlanPoint("a", e.latlng.lat, e.latlng.lng, "Pin on map");
-    } else if (!planPts.b) {
-      setPlanPoint("b", e.latlng.lat, e.latlng.lng, "Pin on map");
-    } else {
-      // Both set — re-arm A so user can move start
-      setPlanPoint("a", e.latlng.lat, e.latlng.lng, "Pin on map");
-    }
+    const k = planPick || (!planPts.a ? "a" : !planPts.b ? "b" : null);
+    if (k) setPlanPoint(k, e.latlng.lat, e.latlng.lng);
   });
-  $("#pickA").onclick  = () => armPick("a");
-  $("#pickB").onclick  = () => armPick("b");
+  wireBox("a"); wireBox("b");
   $("#swapAB").onclick = () => {
-    const a = planPts.a, b = planPts.b;
-    planPts = { a: null, b: null };
-    b && setPlanPoint("a", b.lat, b.lon, b.label, true);
-    a && setPlanPoint("b", a.lat, a.lon, a.label, true);
+    const { a, b } = planPts;
+    clearPoint("a"); clearPoint("b");
+    if (b) setPlanPoint("a", b.lat, b.lon, b.label, true);
+    if (a) setPlanPoint("b", a.lat, a.lon, a.label, true);
     if (a && b) findRoutes();
   };
-  $("#findRoutes").onclick = findRoutes;
-  $("#gpsA").onclick = () => {
-    if (!navigator.geolocation)
-      return toast("Location not available in this browser. Tap the map instead.", true);
-    navigator.geolocation.getCurrentPosition(
-      p => setPlanPoint("a", p.coords.latitude, p.coords.longitude, "Your location"),
-      () => toast("Could not get your location. Tap the map instead.", true),
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  };
-  // search boxes — both road search and geocoding
-  [["a", "#qa", "#ra"], ["b", "#qb", "#rb"]].forEach(([k, inp, box]) => {
-    let t;
-    $(inp).oninput = () => { clearTimeout(t); t = setTimeout(() => searchPlace(k, inp, box), 300); };
+  $$("[data-layer]", $("#plan")).forEach(c => c.onchange = () => {
+    const layer = c.dataset.layer === "spots" ? planSpots : planCams;
+    c.checked ? layer.addTo(planMap) : planMap.removeLayer(layer);
   });
-  // mode buttons
-  document.querySelectorAll("[data-mode]").forEach(btn => {
-    btn.onclick = () => setMode(btn.dataset.mode);
-    btn.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setMode(btn.dataset.mode); } };
-  });
+  restoreFromHash();
 }
-
 function planResize() { if (planMap) planMap.invalidateSize(); }
 
-/* ── travel mode ── */
-function setMode(m) {
-  planMode = m;
-  document.querySelectorAll("[data-mode]").forEach(btn => {
-    const on = btn.dataset.mode === m;
-    btn.classList.toggle("primary", on);
-    btn.classList.toggle("ghost",   !on);
-    btn.setAttribute("aria-pressed", String(on));
-  });
-  const meta = MODE_META[m] || MODE_META.car;
-  const noteEl = $("#mode-note");
-  if (noteEl) noteEl.textContent = meta.note;
-}
-
-/* ── pin placement ── */
-function armPick(k) {
-  planPick = k;
-  $("#pickA").classList.toggle("primary", k === "a");
-  $("#pickB").classList.toggle("primary", k === "b");
-  $("#plantip").textContent = k === "a" ? "Tap the map to place the start." : "Tap the map to place the destination.";
-}
-
-function setPlanPoint(k, lat, lon, text, quiet) {
-  planPts[k] = { lat, lon, label: text };
-  const color = k === "a" ? "#2d7a3e" : "#b3261e";
-  const icon  = L.divIcon({
-    className: "",
-    html: `<div style="background:${color};color:#fff;font:700 13px sans-serif;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px #0006">${k === "a" ? "A" : "B"}</div>`,
-    iconSize: [26, 26], iconAnchor: [13, 13],
-  });
-  if (planMarks[k]) planMarks[k].setLatLng([lat, lon]);
-  else {
-    planMarks[k] = L.marker([lat, lon], { icon, draggable: true, title: k === "a" ? "Start" : "Destination" })
-      .addTo(planMap)
-      .on("dragend", e => { const p = e.target.getLatLng(); setPlanPoint(k, p.lat, p.lng, "Pin on map"); });
-  }
-  const inputEl = $(k === "a" ? "#qa" : "#qb");
-  inputEl.value = text || "";
-  $(k === "a" ? "#ra" : "#rb").innerHTML = "";
-  planPick = null;
-  $("#pickA").classList.remove("primary");
-  $("#pickB").classList.remove("primary");
-  $("#plantip").textContent = planPts.a && planPts.b
-    ? 'Press "Find routes".'
-    : planPts.a ? "Now tap the map or search for the destination." : "Tap the map or search for the start.";
-  if (!quiet && !(planPts.a && planPts.b)) planMap.setView([lat, lon], Math.max(planMap.getZoom(), 13));
-  updateDistanceHint();
-}
-
-/* ── distance hint ── */
-function updateDistanceHint() {
-  const hint = $("#dist-hint");
-  if (!hint || !planPts.a || !planPts.b) { if (hint) hint.hidden = true; return; }
-  const d = haversineKm(planPts.a.lat, planPts.a.lon, planPts.b.lat, planPts.b.lon);
-  hint.hidden = false;
-  if (d > 70) {
-    hint.className = "notice bad";
-    hint.textContent = `⚠ These points are ${d.toFixed(1)} km apart (straight line). The 70 km limit will be exceeded.`;
-  } else if (d > 20) {
-    hint.className = "notice";
-    hint.textContent = `These points are ${d.toFixed(1)} km apart — route calculation may take a moment.`;
-  } else {
-    hint.className = "";
-    hint.hidden = true;
-  }
-}
-
-function haversineKm(lat1, lon1, lat2, lon2) {
-  const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-/* ── place / road search ── */
-async function searchPlace(k, inp, box) {
-  const q = $(inp).value.trim(), out = $(box);
-  if (q.length < 2) { out.innerHTML = ""; return; }
-  out.innerHTML = `<p class="muted small">Searching…</p>`;
-  try {
-    // run road search and geocoding in parallel
+/* ---------- search boxes with suggestions ---------- */
+function wireBox(k) {
+  const inp = $("#q" + k), list = $("#r" + k);
+  let timer, seq = 0, options = [], active = -1;
+  const close = () => { list.hidden = true; inp.setAttribute("aria-expanded", "false"); active = -1; inp.removeAttribute("aria-activedescendant"); };
+  const paint = (items, note) => {
+    const fixed = [];
+    if (k === "a" && navigator.geolocation) fixed.push({ icon: "gps", title: "Your location", run: useGps });
+    fixed.push({ icon: "map", title: "Choose on the map", run: () => armPick(k) });
+    options = [...fixed, ...items];
+    active = -1;
+    list.innerHTML = options.map((o, i) => `<li role="option" id="opt-${k}-${i}" data-i="${i}" class="opt k-${o.icon}"><span class="oi" aria-hidden="true"></span><span class="ot"><b>${esc(o.title)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</span></li>`).join("")
+      + (note ? `<li class="opt-note">${esc(note)}</li>` : "");
+    list.hidden = false; inp.setAttribute("aria-expanded", "true");
+  };
+  const choose = o => {
+    clearTimeout(timer); seq++; close(); inp.blur();
+    if (o.run) return o.run();
+    setPlanPoint(k, o.lat, o.lon, o.title);
+  };
+  const search = async () => {
+    const q = inp.value.trim(), my = ++seq;
+    const c = parseLatLon(q);
+    if (c) return paint([{ icon: "pin", title: coordText(c), sub: "Map coordinates", lat: c.lat, lon: c.lon }]);
+    if (q.length < 2) return paint([]);
+    paint([], "Searching…");
+    const other = planPts[k === "a" ? "b" : "a"];
+    const hint = other ? `&lat_hint=${other.lat}&lon_hint=${other.lon}` : "&lat_hint=12.9716&lon_hint=77.5946";
+    let failed = 0;
     const [roads, places] = await Promise.all([
-      api("/api/public/roads/search?q=" + encodeURIComponent(q)).catch(() => []),
-      api("/api/public/routes/geocode?q=" + encodeURIComponent(q) +
-          (planPts[k === "a" ? "b" : "a"]
-            ? `&lat_hint=${planPts[k === "a" ? "b" : "a"].lat}&lon_hint=${planPts[k === "a" ? "b" : "a"].lon}`
-            : "")
-      ).catch(() => []),
+      api("/api/public/roads/search?q=" + encodeURIComponent(q)).catch(() => (failed++, [])),
+      q.length < 3 ? [] : api("/api/public/routes/geocode?q=" + encodeURIComponent(q) + hint).catch(() => (failed++, [])),
     ]);
-
-    if (!roads.length && !places.length) {
-      out.innerHTML = `<p class="muted small">No results for "<b>${esc(q)}</b>". Tap the map to place a pin.</p>`;
+    if (my !== seq) return;
+    const items = [
+      ...places.slice(0, 5).map(x => { const [head, ...rest] = x.name.split(","); return { icon: "pin", title: head.trim(), sub: rest.slice(0, 3).join(",").trim(), lat: x.lat, lon: x.lon }; }),
+      ...roads.filter(x => x.lat != null).slice(0, 4).map(x => ({ icon: "road", title: x.name, sub: "Mapped road", lat: x.lat, lon: x.lon })),
+    ];
+    paint(items, items.length ? "" : failed ? "Search is not available right now. Choose on the map instead." : `No place found for "${q}".`);
+  };
+  inp.oninput = () => { clearTimeout(timer); if (planPts[k]) clearPoint(k, true); timer = setTimeout(search, 400); };
+  inp.onfocus = () => { inp.select(); inp.value && !planPts[k] ? search() : paint([]); };
+  inp.onblur = () => setTimeout(() => { if (document.activeElement !== inp) close(); }, 120);
+  inp.onkeydown = e => {
+    if (e.key === "Escape") return close();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const c = parseLatLon(inp.value);
+      if (c) return choose(c);
+      const pick = active >= 0 ? options[active] : options.find(o => !o.run);
+      if (pick) choose(pick);
       return;
     }
-    let html = "";
-    if (roads.length) {
-      html += `<p class="small muted" style="margin:4px 0 2px;font-weight:700">Roads in this system</p>`;
-      html += roads.slice(0, 5).map(x =>
-        `<button type="button" class="roadpick" data-lat="${x.lat}" data-lon="${x.lon}" data-name="${esc(x.name)}">
-          🛣 ${esc(x.name)}
-        </button>`
-      ).join("");
-    }
-    if (places.length) {
-      html += `<p class="small muted" style="margin:6px 0 2px;font-weight:700">Landmarks &amp; addresses</p>`;
-      html += places.slice(0, 5).map(x =>
-        `<button type="button" class="roadpick" data-lat="${x.lat}" data-lon="${x.lon}" data-name="${esc(x.name)}">
-          📍 ${esc(x.name)}
-        </button>`
-      ).join("");
-    }
-    out.innerHTML = html;
-    out.querySelectorAll(".roadpick").forEach(b =>
-      b.onclick = () => { setPlanPoint(k, +b.dataset.lat, +b.dataset.lon, b.dataset.name); out.innerHTML = ""; }
-    );
-  } catch (e) {
-    out.innerHTML = `<p class="muted small">Search failed: ${esc(e.message)}</p>`;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    if (list.hidden) paint([]);
+    active = e.key === "ArrowDown" ? (active + 1) % options.length : (active <= 0 ? options.length : active) - 1;
+    $$(".opt", list).forEach((li, i) => li.classList.toggle("on", i === active));
+    inp.setAttribute("aria-activedescendant", `opt-${k}-${active}`);
+  };
+  list.onmousedown = e => { e.preventDefault(); const li = e.target.closest(".opt"); if (li) choose(options[+li.dataset.i]); };
+}
+function useGps() {
+  toast("Finding your location…");
+  navigator.geolocation.getCurrentPosition(
+    p => setPlanPoint("a", p.coords.latitude, p.coords.longitude, "Your location"),
+    () => toast("Could not get your location. Choose it on the map.", true),
+    { enableHighAccuracy: true, timeout: 10000 });
+}
+function armPick(k) {
+  planPick = k;
+  plantip(k === "a" ? "Click the map to set the starting point." : "Click the map to set the destination.");
+  planMap.getContainer().classList.add("picking");
+}
+function plantip(text) { const t = $("#plantip"); t.textContent = text || ""; t.hidden = !text; }
+
+/* ---------- points ---------- */
+function clearPoint(k, keepText) {
+  planPts[k] = null;
+  if (planMarks[k]) { planMap.removeLayer(planMarks[k]); delete planMarks[k]; }
+  if (!keepText) $("#q" + k).value = "";
+  planReq++; planData = null; clearRouteLayers();
+  $("#routeres").innerHTML = "";
+}
+function setPlanPoint(k, lat, lon, label, quiet) {
+  const point = { lat, lon, label: label || coordText({ lat, lon }) };
+  planPts[k] = point;
+  if (planMarks[k]) planMarks[k].setLatLng([lat, lon]);
+  else {
+    const icon = L.divIcon({ className: "", html: `<span class="pt-${k}"></span>`, iconSize: [28, 36], iconAnchor: k === "a" ? [14, 18] : [14, 34] });
+    planMarks[k] = L.marker([lat, lon], { icon, draggable: true, zIndexOffset: 1000, title: k === "a" ? "Start (drag to move)" : "Destination (drag to move)" })
+      .addTo(planMap)
+      .on("dragend", e => { const p = e.target.getLatLng(); setPlanPoint(k, p.lat, p.lng); });
   }
+  $("#q" + k).value = point.label;
+  planPick = null;
+  planMap.getContainer().classList.remove("picking");
+  if (!label) nameThePin(k, point);
+  if (planPts.a && planPts.b) { plantip(""); if (!quiet) findRoutes(); return; }
+  plantip(planPts.a ? "Now choose a destination." : "Now choose a starting point.");
+  if (!quiet) planMap.setView([lat, lon], Math.max(planMap.getZoom(), 14));
+}
+/* show a street name for a dropped pin; the coordinates stay if the lookup fails */
+async function nameThePin(k, point) {
+  const r = await api(`/api/public/reverse-geocode?lat=${point.lat}&lon=${point.lon}`).catch(() => null);
+  if (r && r.name && planPts[k] === point) { point.label = r.name; $("#q" + k).value = r.name; }
 }
 
-/* ── find routes ── */
+/* ---------- shareable address ---------- */
+function writeHash() {
+  const { a, b } = planPts;
+  if (a && b) history.replaceState(null, "", `#plan/${a.lat.toFixed(5)},${a.lon.toFixed(5)}/${b.lat.toFixed(5)},${b.lon.toFixed(5)}`);
+}
+function restoreFromHash() {
+  const [, a, b] = location.hash.slice(1).split("/");
+  const pa = a && parseLatLon(a), pb = b && parseLatLon(b);
+  if (!pa || !pb) return;
+  setPlanPoint("a", pa.lat, pa.lon, null, true);
+  setPlanPoint("b", pb.lat, pb.lon, null, true);
+  findRoutes();
+}
+
+/* ---------- routes ---------- */
 async function findRoutes() {
-  const box = $("#routeres");
-  if (!planPts.a || !planPts.b) {
-    box.innerHTML = `<div class="notice bad" role="alert">Choose both a start and a destination first.</div>`;
-    return;
-  }
-  const d = haversineKm(planPts.a.lat, planPts.a.lon, planPts.b.lat, planPts.b.lon);
-  if (d > 70) {
-    box.innerHTML = `<div class="notice bad" role="alert">These points are ${d.toFixed(1)} km apart. The maximum is 70 km straight-line distance. Move the pins closer together.</div>`;
-    return;
-  }
-  const btn = $("#findRoutes"); btn.disabled = true; btn.textContent = "Finding routes…";
-  box.innerHTML = `<p class="muted" role="status">Finding routes and checking road problems…</p>`;
+  const my = ++planReq, box = $("#routeres");
+  planData = null; clearRouteLayers();
+  box.innerHTML = `<div class="skel" role="status"><span class="sr">Finding routes</span><i></i><i></i><i></i></div>`;
   try {
-    planData = await api(
-      "/api/public/routes" +
-      qs({ from_lat: planPts.a.lat, from_lon: planPts.a.lon, to_lat: planPts.b.lat, to_lon: planPts.b.lon, mode: planMode })
-    );
-    planSel = Math.max(0, planData.routes.findIndex(r => r.id === planData.recommended));
+    const data = await api("/api/public/routes" + qs({ from_lat: planPts.a.lat, from_lon: planPts.a.lon, to_lat: planPts.b.lat, to_lon: planPts.b.lon }));
+    if (my !== planReq) return;
+    planData = data;
+    planSel = Math.max(0, data.routes.findIndex(r => r.id === data.recommended));
+    writeHash();
+    planMap.invalidateSize();
     drawRoutes(true);
     renderCards();
   } catch (e) {
-    clearLines();
-    let msg = e.message;
-    // friendlier messages for known failure modes
-    if (/503|unavailable/i.test(msg))
-      msg = 'The routing service is currently unavailable. Try again in a moment, or switch to "Local roads only" if that option appears.';
-    if (/404|no route|not connected/i.test(msg))
-      msg = "No route could be found between these points. The road data for this area may not be fully loaded. Try moving the pins to a main road.";
-    if (/snap|mapped road/i.test(msg))
-      msg = msg + " Try moving the pin closer to a named road.";
-    box.innerHTML = `<div class="notice bad" role="alert">${esc(msg)}</div>`;
+    if (my !== planReq) return;
+    box.innerHTML = `<div class="pad"><div class="notice bad" role="alert"><b>No route to show.</b><br>${esc(e.message)}<div style="margin-top:8px"><button type="button" class="btn sm" id="retry">Try again</button></div></div></div>`;
+    $("#retry").onclick = findRoutes;
   }
-  btn.disabled = false; btn.textContent = "Find routes";
 }
+function clearRouteLayers() { if (!planMap) return; planLines.clearLayers(); planSpots.clearLayers(); planCams.clearLayers(); }
 
-/* ── map drawing ── */
-function clearLines() { planLines.forEach(l => planMap.removeLayer(l)); planLines = []; planIssueLayer.clearLayers(); }
+const pathOf = r => r.geometry.coordinates.map(([x, y]) => [y, x]);
+function fitPadding() { return window.innerWidth > 860 ? { paddingTopLeft: [460, 80], paddingBottomRight: [60, 60] } : { padding: [30, 30] }; }
 
 function drawRoutes(fit) {
-  clearLines();
-
-  // Draw non-selected routes first (so selected renders on top)
+  clearRouteLayers();
   const order = planData.routes.map((_, i) => i).sort((x, y) => (x === planSel) - (y === planSel));
-
+  let bounds = null;
   order.forEach(i => {
-    const r   = planData.routes[i];
-    const on  = i === planSel;
-    const col = ROUTE_COLOR[i];
-
-    // Every route is fully visible — selected is thick + solid, others are
-    // medium weight + slightly transparent but NOT dashed (dashed hides them)
-    const l = L.geoJSON(r.geometry, {
-      style: {
-        color:       col,
-        weight:      on ? 9 : 6,
-        opacity:     on ? 1.0 : 0.75,
-        dashArray:   null,          // all solid
-        lineCap:     "round",
-        lineJoin:    "round",
-      }
-    }).addTo(planMap);
-
-    // Outline effect for the selected route: a wider semi-transparent layer behind
-    if (on) {
-      L.geoJSON(r.geometry, {
-        style: { color: col, weight: 16, opacity: 0.18, dashArray: null, lineCap: "round" },
-        interactive: false,
-      }).addTo(planMap);
-    }
-
-    l.on("click", () => selectRoute(i));
-
-    // Hover: thicken the line and show tooltip
-    l.on("mouseover", function() {
-      if (i !== planSel) this.setStyle({ weight: 9, opacity: 1.0 });
-    });
-    l.on("mouseout", function() {
-      if (i !== planSel) this.setStyle({ weight: 6, opacity: 0.75 });
-    });
-
-    const issueText = r.issues.problem_spots
-      ? `${r.issues.problem_spots} problem spot(s)`
-      : "No reported problems";
-    const liveTag = r.traffic_source === "here" ? " ⚡live" : "";
-    l.bindTooltip(
-      `<b style="color:${col}">Route ${r.id}</b>` +
-      (r.tags.includes("recommended") ? ' ★' : '') +
-      `<br>${Math.round(r.duration_min)} min${liveTag} · ${r.distance_km} km<br>${issueText}`,
-      { sticky: true, className: "route-tooltip" }
-    );
-    planLines.push(l);
+    const r = planData.routes[i], on = i === planSel, path = pathOf(r);
+    L.polyline(path, { color: on ? "#0b47a1" : "#80868b", weight: on ? 10 : 9, opacity: 1, interactive: false }).addTo(planLines);
+    const line = L.polyline(path, { color: on ? "#1a73e8" : "#c6c9ce", weight: 6, opacity: 1 }).addTo(planLines);
+    line.on("click", e => { L.DomEvent.stop(e); selectRoute(i); });
+    // time bubble on the line, at a different point for each route so they do not stack
+    const at = path[Math.floor((path.length - 1) * [0.5, 0.36, 0.64][i])];
+    L.marker(at, { icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<span class="bubble${on ? " on" : ""}">${fmtMin(r.duration_min)}${r.issues.problem_spots ? `<i>${r.issues.problem_spots}</i>` : ""}</span>` }),
+      zIndexOffset: on ? 900 : 500, title: `Route ${r.id}: ${fmtMin(r.duration_min)}, ${r.issues.problem_spots} problem spot(s)` })
+      .on("click", () => selectRoute(i)).addTo(planLines);
+    bounds = bounds ? bounds.extend(line.getBounds()) : line.getBounds();
   });
-
-  // Problem spots for the selected route
   const sel = planData.routes[planSel];
-  sel.issues.worst.forEach(w => {
-    const ageText = w.age_days > 0 ? `<br><span class="small muted">Report ${w.age_days} day(s) ago</span>` : "";
-    L.circleMarker([w.lat, w.lon], {
-      radius: 8 + Math.min(w.reports, 6), color: "#b3261e", weight: 2, fillColor: "#b3261e", fillOpacity: 0.35,
-    }).addTo(planIssueLayer).bindPopup(
-      `<b>${esc(CAT[w.category] || w.category)}</b><br>` +
-      (w.kind === "cluster" ? `${w.reports} similar reports` : "1 report") +
-      (w.road ? ` on ${esc(w.road)}` : "") +
-      `<br>${w.km_from_start} km from start${ageText}<br>` +
-      `<span class="small">Citizen reports, not confirmed.</span>` +
-      (w.sample ? `<br><span class="badge b-sample">SAMPLE</span>` : "")
-    );
+  sel.issues.spots.forEach(w => {
+    w.marker = L.marker([w.lat, w.lon], { icon: issueIcon(w.category, w.reports), title: `${CAT[w.category] || w.category}, ${w.reports} report(s)` }).addTo(planSpots)
+      .bindPopup(`<b>${esc(CAT[w.category] || w.category)}</b>${sample(w.sample)}<br>${w.reports === 1 ? "1 report" : w.reports + " similar reports"}${w.road ? " on " + esc(w.road) : ""}<br>${fmtKm(w.km_from_start)} from the start<br><span class="small muted">Reported by citizens, not confirmed.</span>`);
   });
-
-  if (fit) planMap.fitBounds(L.featureGroup(planLines).getBounds().pad(0.15));
+  sel.dashcam.forEach(c => {
+    c.marker = L.marker([c.lat, c.lon], { icon: camIcon(), title: `Dashcam: ${CAM_CLASS[c.damage_class] || c.damage_class}` }).addTo(planCams)
+      .bindPopup(`<b>Dashcam: ${esc(CAM_CLASS[c.damage_class] || c.damage_class)}</b>${sample(c.sample)}<br>${fmtKm(c.km_from_start)} from the start<br><span class="small muted">Found by AI, confirmed by an officer.</span>`);
+  });
+  if (fit && bounds) planMap.fitBounds(bounds, fitPadding());
+}
+function selectRoute(i) {
+  if (i === planSel) return;
+  planSel = i; drawRoutes(false); renderCards();
 }
 
-function selectRoute(i) { planSel = i; drawRoutes(false); renderCards(); }
+/* the road that carries most of the trip, for "via …" */
+function viaRoad(r) {
+  const by = {};
+  (r.steps || []).forEach(s => { if (s.road) by[s.road] = (by[s.road] || 0) + s.distance_m; });
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : "";
+}
+/* everything found along a route, in driving order */
+function alongList(r) {
+  return [
+    ...r.issues.spots.map(w => ({ km: w.km_from_start, item: w, color: CAT_COLOR[w.category] || "#5f6368", title: CAT[w.category] || w.category, sub: `${w.reports === 1 ? "1 report" : w.reports + " reports"}${w.road ? " · " + w.road : ""}`, sample: w.sample })),
+    ...r.dashcam.map(c => ({ km: c.km_from_start, item: c, cam: true, color: CAM_COLOR, title: CAM_CLASS[c.damage_class] || c.damage_class, sub: "Dashcam, confirmed by an officer", sample: c.sample })),
+  ].sort((a, b) => a.km - b.km);
+}
+/* where along the trip the problems are: dots = citizen reports, diamonds = officer-confirmed dashcam damage */
+function routeStrip(r) {
+  const marks = alongList(r).map(x => `<i class="${x.cam ? "cam-dot" : ""}" style="left:${Math.min(100, Math.max(0, x.km / r.distance_km * 100)).toFixed(1)}%;background:${x.color}" title="${esc(x.title)} at ${fmtKm(x.km)}"></i>`).join("");
+  return `<span class="strip" role="img" aria-label="${r.issues.problem_spots} citizen problem spots and ${r.dashcam.length} dashcam findings along ${fmtKm(r.distance_km)}">${marks}</span>`;
+}
 
-/* ── route cards ── */
 function renderCards() {
   const d = planData, box = $("#routeres");
-  const modeIcon = (MODE_META[d.mode] || MODE_META.car).icon;
+  const quickest = Math.min(...d.routes.map(r => r.duration_min));
+  const live = d.traffic === "google" || d.traffic === "here";
   const cards = d.routes.map((r, i) => {
-    const s = r.issues;
-    const tags = r.tags.map(t => `<span class="badge ${TAGS[t][0]}">${TAGS[t][1]}</span>`).join(" ");
-    const cats = Object.entries(s.by_category)
-      .map(([k, v]) => `<span class="chip">${esc(CAT[k] || k)}: ${v}</span>`).join("");
-    const worst = s.worst.length
-      ? `<details><summary class="small">Most serious problem spots (${s.worst.length})</summary>
-           <ul class="small" style="margin:6px 0 0 18px;padding:0">
-             ${s.worst.map(w =>
-               `<li>${esc(CAT[w.category] || w.category)}` +
-               (w.reports > 1 ? ` (${w.reports} reports)` : "") +
-               (w.road ? `, ${esc(w.road)}` : "") +
-               `, ${w.km_from_start} km from start` +
-               (w.age_days > 0 ? ` <span class="muted small">${w.age_days}d old</span>` : "") +
-               (w.sample ? ` ${sample(true)}` : "") +
-               "</li>"
-             ).join("")}
-           </ul></details>` : "";
-
-    // turn-by-turn steps
-    const steps = (r.steps || []);
-    const stepsList = steps.length
-      ? `<details style="margin-top:8px"><summary class="small">Turn-by-turn directions (${steps.length} steps)</summary>
-           <ol class="small" style="margin:6px 0 0 18px;padding:0;line-height:1.6">
-             ${steps.map(st => `<li>${esc(st.instruction)}</li>`).join("")}
-           </ol></details>` : "";
-
-    return `<div class="card rcard${i === planSel ? " sel" : ""}" data-i="${i}" tabindex="0" role="button" aria-pressed="${i === planSel}"
-        style="border-left:6px solid ${ROUTE_COLOR[i]};cursor:pointer;transition:box-shadow .15s,transform .1s;${i === planSel ? `box-shadow:0 0 0 2px ${ROUTE_COLOR[i]},0 4px 12px rgba(0,0,0,.18);` : ""}">
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
-        <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:${ROUTE_COLOR[i]};color:#fff;font-weight:800;font-size:.9rem;flex-shrink:0">${esc(r.id)}</span>
-        <b style="font-size:1rem">${modeIcon} Route ${esc(r.id)}</b>
-        ${tags}
-        ${i === planSel ? '<span style="margin-left:auto;font-size:.75rem;font-weight:700;color:var(--ink-3)">SELECTED</span>' : ''}
-      </div>
-      <div class="rstats">
-        <span><b>${Math.round(r.duration_min)}</b> min${
-          r.traffic_source === "google"    ? ' <span style="font-size:.7rem;font-weight:700;background:#2d7a3e;color:#fff;padding:1px 6px;border-radius:3px;vertical-align:middle">🔴 LIVE</span>' :
-          r.traffic_source === "here"      ? ' <span style="font-size:.7rem;font-weight:700;background:#2d7a3e;color:#fff;padding:1px 6px;border-radius:3px;vertical-align:middle">🔴 LIVE</span>' :
-          r.traffic_source === "estimated" ? ' <span style="font-size:.7rem;font-weight:700;background:#a8610f;color:#fff;padding:1px 6px;border-radius:3px;vertical-align:middle">EST</span>' : ''
-        }</span>
-        <span><b>${r.distance_km}</b> km</span>
-        <span><b style="color:${s.problem_spots > 0 ? "#b3261e" : "var(--ok)"}">${s.problem_spots}</b> problem spot${s.problem_spots === 1 ? "" : "s"}${s.reports ? ` <span class="muted small">(${s.reports} report${s.reports === 1 ? "" : "s"})</span>` : ""}</span>
-      </div>
-      ${r.traffic_source === "google" ? `<p class="small muted" style="margin:2px 0">Without traffic: ${Math.round(r.duration_base_min)} min</p>` : ""}
-      ${r.traffic_source === "here" && r.duration_typical_min ? `<p class="small muted" style="margin:2px 0">Typical for this time: <b>${Math.round(r.duration_typical_min)} min</b> · Free-flow: ${Math.round(r.duration_base_min)} min</p>` : ""}
-      ${r.traffic_source === "estimated" ? `<p class="small muted" style="margin:2px 0">Free-flow: ${Math.round(r.duration_base_min)} min · adjusted for typical Bengaluru traffic</p>` : ""}
-      <p class="small" style="margin:4px 0;color:var(--ink-2)">${esc(r.vs_quickest)}</p>
-      ${s.problem_spots
-        ? `<div class="chips" style="margin:6px 0">${cats}</div>`
-        : `<p class="small muted" style="margin:4px 0">✓ No citizen reports within ${d.buffer_m} m of this route.</p>`}
-      ${worst}
-      ${stepsList}
-    </div>`;
+    const s = r.issues, cam = r.dashcam.length, on = i === planSel;
+    const extra = Math.round(r.duration_min) - Math.round(quickest), via = viaRoad(r);
+    const tone = s.problem_spots === 0 ? "good" : s.problem_spots <= 3 ? "mid" : "poor";
+    let detail = "";
+    if (on) {
+      const along = alongList(r), steps = r.steps || [];
+      const cats = Object.entries(s.by_category).map(([k, v]) => `<span class="chip"><i style="background:${CAT_COLOR[k] || "#5f6368"}"></i>${esc(CAT[k] || k)} ${v}</span>`).join("");
+      detail = `<div class="rdetail">
+        <p class="small muted">${esc(r.vs_quickest)}</p>
+        ${cats ? `<div class="chips">${cats}</div>` : ""}
+        ${along.length ? `<h4>On this route</h4><ul class="along">${along.map((x, n) => `<li><button type="button" data-spot="${n}"><i class="${x.cam ? "cam" : ""}" style="background:${x.color}"></i><span><b>${esc(x.title)}</b>${sample(x.sample)}<small>${esc(x.sub)}</small></span><em>${fmtKm(x.km)}</em></button></li>`).join("")}</ul>`
+          : `<p class="small muted">No citizen reports within ${d.buffer_m} m of this route. That does not guarantee a smooth road.</p>`}
+        ${steps.length ? `<details><summary>Directions (${steps.length} steps)</summary><ol class="turns">${steps.map((st, n) => `<li><button type="button" data-step="${n}">${esc(st.instruction)}</button></li>`).join("")}</ol></details>` : ""}
+      </div>`;
+    }
+    return `<article class="route${on ? " sel" : ""}">
+      <button type="button" class="rhead" data-i="${i}" aria-expanded="${on}">
+        <span class="rtop"><span class="t">${fmtMin(r.duration_min)}</span><span class="d">${fmtKm(r.distance_km)}${extra > 0 ? ` · +${extra} min` : ""}</span></span>
+        <span class="via">${via ? "via " + esc(via) : "Route " + esc(r.id)}</span>
+        <span class="tags">${r.tags.map(t => `<span class="badge ${TAGS[t][0]}">${TAGS[t][1]}</span>`).join("")}</span>
+        <span class="health ${tone}"><b>${s.problem_spots}</b> problem spot${s.problem_spots === 1 ? "" : "s"}${s.reports ? ` (${s.reports} report${s.reports === 1 ? "" : "s"})` : ""}${cam ? ` · <b>${cam}</b> dashcam` : ""}${s.includes_sample_data || r.dashcam.some(c => c.sample) ? " " + sample(true) : ""}</span>
+        ${routeStrip(r)}
+      </button>${detail}</article>`;
   }).join("");
-
-  box.innerHTML =
-    `<div class="notice info" style="margin:10px 0"><b>${esc(d.recommendation)}</b></div>` +
-    `<div style="display:flex;gap:12px;margin:0 0 8px;flex-wrap:wrap">` +
-    d.routes.map((r, i) =>
-      `<span style="display:flex;align-items:center;gap:5px;font-size:.82rem;font-weight:700">
-        <svg width="28" height="10"><line x1="0" y1="5" x2="28" y2="5" stroke="${ROUTE_COLOR[i]}" stroke-width="${i === planSel ? 5 : 3}" stroke-linecap="round"/></svg>
-        Route ${esc(r.id)}${r.tags.includes("recommended") ? " ★" : ""}
-      </span>`
-    ).join("") +
-    `</div>` +
-    cards +
-    `<ul class="small muted" style="margin:10px 0 0 18px;padding:0">
-       ${d.notes.map(n => `<li>${esc(n)}</li>`).join("")}
-     </ul>` +
-    (d.provider === "osrm"
-      ? '<p class="small muted">Routes by OSRM · map data © OpenStreetMap contributors.</p>'
-      : '<p class="small muted">Routes computed from local road data.</p>');
-
-  document.querySelectorAll(".rcard", box).forEach(c => {
-    c.onclick = e => { if (e.target.closest("details")) return; selectRoute(+c.dataset.i); };
-    c.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && !e.target.closest("details")) { e.preventDefault(); selectRoute(+c.dataset.i); } };
+  box.innerHTML = `<p class="verdict">${esc(d.recommendation)}</p>${cards}
+    <div class="rfoot">
+      <button type="button" class="btn ghost sm" id="share">Copy link to these routes</button>
+      <details><summary class="small muted">How routes are compared</summary><ul class="small muted">${d.notes.map(n => `<li>${esc(n)}</li>`).join("")}<li>Dots are citizen reports; diamonds are dashcam damage an officer confirmed. Dashcam findings do not change the recommendation.</li></ul></details>
+      <p class="small muted">${live ? "Times include live traffic." : "Times do not include live traffic."} ${d.provider === "osrm" ? "Routes by OSRM, map data © OpenStreetMap contributors." : "Approximate routes from the roads loaded in InfraSignal."}</p>
+    </div>`;
+  $$(".rhead", box).forEach(b => b.onclick = () => selectRoute(+b.dataset.i));
+  const r = d.routes[planSel], along = alongList(r);
+  $$("[data-spot]", box).forEach(b => b.onclick = () => {
+    const x = along[+b.dataset.spot];
+    planMap.setView([x.item.lat, x.item.lon], 17);
+    if (x.item.marker) x.item.marker.openPopup();
+    if (window.innerWidth <= 860) $("#planmap").scrollIntoView({ behavior: "smooth" });
   });
+  $$("[data-step]", box).forEach(b => b.onclick = () => {
+    const st = r.steps[+b.dataset.step];
+    if (st.lat != null) planMap.setView([st.lat, st.lon], 17);
+  });
+  $("#share").onclick = () => navigator.clipboard.writeText(location.href).then(() => toast("Link copied"), () => toast("Copy the address from the browser bar.", true));
 }

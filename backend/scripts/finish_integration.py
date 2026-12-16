@@ -12,12 +12,14 @@ Steps, each safe to repeat (nothing is imported twice):
   summaries  published ward / constituency totals and the Fix My Street ward summary
   older      the two older work-order files, only after their ward regime is proven (scripts/import_older_work_orders.py)
   relink     re-run road <-> roadwork matching so the new ward evidence is used (can take a few minutes)
+  reports    attach existing complaints to the road map and refresh their clusters and government status (complaints loaded
+             before the roads were imported otherwise stay without a road, so nothing can ever match them)
 Stop the server first (SQLite allows one writer). A step that fails stops the run and says which one."""
 import argparse, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
-STEPS = ["migrate", "wards225", "regimes", "kgis", "summaries", "older", "relink"]
+STEPS = ["migrate", "wards225", "regimes", "kgis", "summaries", "older", "relink", "reports"]
 
 
 def run(args, env, label):
@@ -66,6 +68,11 @@ def main():
     if "relink" in todo:
         code = "from app.db import SessionLocal\nfrom app.matching import link_roads_to_works\nprint(link_roads_to_works(SessionLocal(), None))\n"
         run(["-c", code], env, "relink (road <-> roadwork)")
+    if "reports" in todo:
+        code = ("from app.db import SessionLocal\nfrom app import models as m, pipeline\ndb=SessionLocal()\n"
+                "pipeline.relocate_all_reports(db)\nprint(pipeline.recluster(db, run_alert_rules=False)); db.commit()\n"
+                "print('complaints on a road:', db.query(m.Report).filter(m.Report.road_id.isnot(None)).count())\n")
+        run(["-c", code], env, "reports (complaints -> roads)")
     print("\nDone. Start the app as usual: python -m uvicorn app.main:app --port 8000")
 
 

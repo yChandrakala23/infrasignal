@@ -1,8 +1,7 @@
 /* Government monitoring > Dashcam damage: upload footage, then confirm or reject what the model found. */
 const DC_CLASS = { D00: "Longitudinal crack", D10: "Transverse crack", D20: "Alligator crack", D40: "Pothole" };
 const DC_STATE = { unverified: ["b-inferred", "AI suggestion, unverified"], confirmed: ["b-ok", "Confirmed"], rejected: ["b-neutral", "Rejected"] };
-const DC_COLOR = { unverified: "#c4781a", confirmed: "#2d7a3e", rejected: "#6b767e" };   // the existing palette
-const camIcon = color => L.divIcon({ className: "", iconSize: [16, 16], html: `<span class="pin-cam"${color ? ` style="background:${color}"` : ""}></span>` });
+const DC_COLOR = { unverified: "#e8710a", confirmed: "#188038", rejected: "#9aa0a6" };
 
 ME.views.dashcam = async el => {
   const f = { status: "", min_confidence: "", matched: "" }; let page = 1, sel = null;

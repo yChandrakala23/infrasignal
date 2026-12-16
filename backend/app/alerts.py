@@ -96,7 +96,7 @@ def run_alerts(db: Session, now: datetime | None = None) -> int:
     on = lambda r: cfg[r]["enabled"]
     P = lambda r: cfg[r]["params"]
     clusters = db.query(m.Cluster).filter(m.Cluster.status.notin_(["rejected", "dissolved"])).all()
-    road_names = {r.id: r.name for r in db.query(m.Road)}
+    road_names = dict(db.query(m.Road.id, m.Road.name).all())
     for c in clusters:
         reps = db.query(m.Report).filter_by(cluster_id=c.id).all()
         if not reps:

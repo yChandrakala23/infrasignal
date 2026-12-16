@@ -135,7 +135,7 @@ def eval_matching(db):
     out["tender_to_work"] = prf(tp, fp, fn)
     # work -> road
     tp = fp = fn = 0
-    road_name = {r.id: r.name for r in db.query(m.Road)}
+    road_name = dict(db.query(m.Road.id, m.Road.name).all())
     by_job = {w.job_number: w.id for w in works.values()}
     for job, want in gold["work_road"].items():
         wid = by_job.get(job)
