@@ -8,7 +8,7 @@
 | **Government monitoring** | http://localhost:8000/gov | officer, admin | Dashboard, works search, contractors, tenders, bills and payments, original source records, collected BBMP data, live web collection, document upload and extraction review, match review, audit log (admin) |
 | **Authority dashboard** | http://localhost:8000/authority | authority (officer: read-only), admin | Complaint clusters with their supporting reports, explainable alerts (acknowledge / dismiss / resolve), complaint status updates, roadwork candidates per cluster |
 
-RV College of Engineering, EL (SDG 9) project. Team: Kartik Shekhar, Yarragunta Chandrakala, Ankitha A, K V Nihal Mouni, Kartik Kaul. Mentor: Dr. Manas M N.
+RV College of Engineering, EL (SDG 9) project. Team: Kartik Shekhar, Kartik Kaul, K V Nihal Mouni, Yarragunta Chandrakala, Ankitha A. Mentor: Manas M N.
 
 > **Research prototype. Not an official BBMP or GBA application.** The BBMP work orders, payments, tenders and documents loaded by
 > `setup_demo` are **real public data** (OpenCity, bbmp.gov.in) with their source links. The demonstration citizen complaints are
@@ -16,10 +16,40 @@ RV College of Engineering, EL (SDG 9) project. Team: Kartik Shekhar, Yarragunta 
 
 ---
 
-## What is in this completed build
+## What you can do in it
 
-This folder is the **completed** integration: the project's branches (base `kppp-boq`, plus the route-planner improvements, the dashcam module and the product-ui Explore tab) with the supplied datasets, the real road-damage model and the KGIS road centrelines.
-The look and feel, algorithms and APIs are those of the existing project (asphalt and yellow). Read these first:
+**Citizen portal** (`/citizen`, no account)
+
+| Tab | What it does |
+|---|---|
+| Road map | Roads coloured by reports, with their linked government records; optional ward boundaries and 2022 Fix My Street dots |
+| Explore | Citizen reports, repeated problem spots and dashcam findings on one map |
+| Smart route planner | Routes between two places, with the road problems and dashcam findings along each |
+| Report a problem | Pin, description, photos; suggests a category; returns a reference and a private tracking code |
+| Track a report | Status history, using the reference and tracking code |
+| Dashcam | Upload footage with a GPS track |
+
+**Government monitoring** (`/gov`, officer or admin): overview, dashcam damage review, works, documents, **KPPP tenders & BOQ**, matching review, live web collection, collected data, import, roads, contractors, evaluation.
+
+**Authority dashboard** (`/authority`): overview, issue clusters, all reports, alerts, **complaints with no matching government work**, alert settings.
+
+## KPPP tenders and BOQs
+
+KPPP (kppp.karnataka.gov.in) has no public API and its tender search has a CAPTCHA, which the app does not bypass. Bring the data in yourself:
+
+1. Sign in at `/gov` as an officer and open **KPPP tenders & BOQ**.
+2. **Import a KPPP tender list:** search on KPPP, save the result list (CSV, Excel or HTML), choose it and press **Import list**.
+3. Click a tender number, attach its BOQ (`.xls`, `.xlsx` or `.pdf`) and press **Attach and check**.
+4. **Open BOQ items** shows quantities, rates and amounts, and compares the total with the tender estimate.
+
+An official data feed can also be configured (`KPPP_FEED_URL`). See [`docs/KPPP_BOQ.md`](docs/KPPP_BOQ.md).
+
+**Try it with made-up data:** `samples/kppp_sample_tenders.csv` with `samples/kppp_sample_boq.xlsx` (attach to tender `SAMPLE/KPPP/2425/T001`), or
+`samples/demo_tenders/demo_tender_list.csv` with a `BOQ_D101.xlsx` to `BOQ_D112.xlsx` file for tenders `D101` to `D112`. These are synthetic, not government records.
+
+## Build notes
+
+This is the integration of the project's branches with the supplied datasets, the road-damage model and the KGIS road centrelines. Read these first:
 
 | Document | Contents |
 |---|---|
@@ -30,8 +60,8 @@ The look and feel, algorithms and APIs are those of the existing project (asphal
 | [`docs/final_integration/DATASET_SOURCES_AND_ATTRIBUTION.md`](docs/final_integration/DATASET_SOURCES_AND_ATTRIBUTION.md) | Real vs synthetic data, sources, licences |
 | [`docs/dashcam.md`](docs/dashcam.md), [`docs/ROUTE_PLANNERS.md`](docs/ROUTE_PLANNERS.md), [`docs/KPPP_PENDING.md`](docs/KPPP_PENDING.md) | Dashcam model and upload rules; the two route planners compared; what to do when the KPPP packages arrive |
 
-Included: Smart route planner tab on the public portal; **Explore** tab and **Dashcam** upload tab on the public portal; AI complaint classification hint in the report form; KPPP tender and BOQ module;
-dashcam damage review (officer tab "Dashcam damage") with the real YOLOv8n RDD2022 model in `models/`; 1,923 real complaint descriptions; the 225-ward map; 101,092 KGIS road centrelines; ward and constituency summaries.
+Included: AI complaint classification, KPPP tender and BOQ module, dashcam damage review with the YOLOv8n RDD2022 model in `models/`,
+1,923 real complaint descriptions, the 225-ward map, 101,092 KGIS road centrelines, ward and constituency summaries.
 
 ### Bring an existing database to the final state (for example your 658 MB `infrasignal.db`)
 
@@ -67,7 +97,7 @@ The shipped weights `models/yolov8n-rdd2022-pretrained.pt` are used by default (
 ```powershell
 cd backend
 pip install -r requirements-dev.txt
-python -m pytest -q                      # 474 passed, 11 skipped (PostGIS-only)
+python -m pytest -q                      # 474 passed, 10 skipped, 1 known failure (extraction accuracy floor)
 python scripts\e2e_browser_check.py      # needs the server running; see the script header (pip install playwright; playwright install chromium)
 ```
 
@@ -234,7 +264,7 @@ Public sources (OpenCity CKAN API, bbmp.gov.in, IFMS, manual CSV/PDF)
   -> stored original files (uploads/bbmp) + collection_runs / source_files history
   -> parsing and normalisation (bbmp_schema.py, bbmp_ingest.py, ingest.py, extract.py, ocr.py)
   -> validation and duplicate detection (checksums, external keys, row hashes, import_issues)
-  -> SQLAlchemy database (PostgreSQL + PostGIS, or SQLite), Alembic migrations 0001-0005
+  -> SQLAlchemy database (PostgreSQL + PostGIS, or SQLite), Alembic migrations 0001-0012
   -> matching (matching.py), clustering and alerts (clustering.py, alerts.py)
   -> portals (static/ pages + routers/)
 ```
@@ -267,7 +297,7 @@ applied automatically on start.
 * A payment record is never read as proof that work was completed.
 * A cluster shows repeated complaints. It does not show who is responsible or why, and it is not evidence of negligence.
 * A fuzzy match is a suggestion, not a verified relationship.
-* "No government record found" means none of the loaded records matches. It does not mean no work was done.
+* "No government record found" (the **No matching work** page) means none of the loaded records matches. It does not mean no work was done.
 * Ward numbers belong to their ward map (198, 225, 243, common, gba369) and are never compared across maps.
 
 ## 7. Privacy and security
