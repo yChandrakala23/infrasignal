@@ -82,7 +82,7 @@ ME.views.overview = async el => {
     chart("ch-status", { type: "doughnut", data: { labels: d.works_by_status.map(x => x.label), datasets: [{ data: d.works_by_status.map(x => x.count), backgroundColor: pal, borderWidth: 2 }] }, options: { plugins: { legend: { position: "bottom" } } } });
     chart("ch-cat", { type: "bar", data: { labels: d.works_by_category.map(x => label(x.key)), datasets: [{ data: d.works_by_category.map(x => x.count), backgroundColor: "#4285f4" }] }, options: { plugins: { legend: { display: false } } } });
     chart("ch-month", { type: "line", data: { labels: d.works_by_month.map(x => x.month), datasets: [{ data: d.works_by_month.map(x => x.count), borderColor: "#1a73e8", backgroundColor: "#1a73e833", fill: true, tension: .2 }] }, options: { plugins: { legend: { display: false } } } });
-    if (t.sample_roadworks) { const b = $("#banner"); b.hidden = false; b.innerHTML = "Sample data is loaded. Records marked <b>SAMPLE</b> are synthetic, clearly labelled, and are not real government records."; }
+    
   };
   el.innerHTML = `<h1>Overview</h1><p class="muted">Counts follow the filters. Provenance and link status are kept for every record.</p><div id="dc-strip"></div><div id="fb"></div><div id="dash" class="loading">Loading…</div>`;
   api("/api/gov/dashcam/stats").then(x => {
@@ -300,11 +300,12 @@ async function openDoc(id) {
   const prov = d.provenance || {};
   const bq = d.boq || d.doc_type === "boq" ? await api(`/api/gov/documents/${id}/boq`) : null;
   let cur = 1;
+  const isPdf = /\.pdf$/i.test(d.filename || "");   // spreadsheets cannot be shown in a PDF viewer: offer the file itself
   const dr = drawer(`<h2 style="padding-right:70px">${esc(d.filename)}${sample(d.sample)}</h2>
    <p><span class="badge b-neutral">${esc(d.type_label)} · ${pct(d.type_confidence)}</span> ${d.classification_cues && d.classification_cues.length ? `<span class="small muted">because: ${d.classification_cues.slice(0, 4).map(c => esc(c.cue)).join(", ")}</span>` : ""}</p>
    <p>${d.roadwork_id ? `Linked to work #${d.roadwork_id} (${esc(d.match_status)}) <a href="#" id="gow">open work</a>` : `<span class="badge b-inferred">${esc(label(d.match_status))}</span>`}</p>
-   <iframe class="pdfbox" id="pdf" title="Document preview" src="/static/blank.html"></iframe><p class="small muted">The browser downloads the file with your sign-in. If the preview stays blank, use "Open PDF".</p>
-   <div class="row"><button class="btn sm" id="opdf">Open PDF</button>${prov.source_page_url ? `<a class="btn ghost sm" href="${esc(prov.source_page_url)}" target="_blank" rel="noopener noreferrer">Open source page</a>` : ""}${prov.download_url ? `<a class="btn ghost sm" href="${esc(prov.download_url)}" target="_blank" rel="noopener noreferrer">Open original link</a>` : ""}<button class="btn ghost sm" id="rem">Re-run matching</button>${!d.roadwork_id && d.doc_type !== "other" ? '<button class="btn ghost sm" id="mkwork" title="Start a provisional work profile from the values in this document">Start a work profile from this PDF</button>' : ""}</div>
+   ${isPdf ? `<iframe class="pdfbox" id="pdf" title="Document preview" src="/static/blank.html"></iframe><p class="small muted">The browser downloads the file with your sign-in. If the preview stays blank, use "Open PDF".</p>` : `<p class="small muted">This is a spreadsheet. Its items are listed below; download it to open in Excel.</p>`}
+   <div class="row"><button class="btn sm" id="opdf">${isPdf ? "Open PDF" : "Download file"}</button>${prov.source_page_url ? `<a class="btn ghost sm" href="${esc(prov.source_page_url)}" target="_blank" rel="noopener noreferrer">Open source page</a>` : ""}${prov.download_url ? `<a class="btn ghost sm" href="${esc(prov.download_url)}" target="_blank" rel="noopener noreferrer">Open original link</a>` : ""}<button class="btn ghost sm" id="rem">Re-run matching</button>${!d.roadwork_id && d.doc_type !== "other" ? '<button class="btn ghost sm" id="mkwork" title="Start a provisional work profile from the values in this document">Start a work profile from this PDF</button>' : ""}</div>
    <h3 style="margin-top:14px">Where this file came from</h3>
    <dl class="kv"><dt>Source</dt><dd>${esc(prov.source_name || "not recorded")}</dd><dt>Source page</dt><dd>${prov.source_page_url ? `<a href="${esc(prov.source_page_url)}" target="_blank" rel="noopener noreferrer">${esc(prov.source_page_url)}</a>` : "not recorded"}</dd>
    <dt>Direct download link</dt><dd>${prov.download_url ? `<a href="${esc(prov.download_url)}" target="_blank" rel="noopener noreferrer">${esc(prov.download_url)}</a>` : "not recorded"}</dd>
@@ -327,7 +328,7 @@ async function openDoc(id) {
    <details style="margin-top:12px"><summary>Decision history</summary>${d.history.map(h => `<div class="small">${dtt(h.at)} · ${esc(h.action)} <span class="muted">${esc(JSON.stringify(h.detail).slice(0, 160))}</span></div>`).join("") || '<span class="muted small">None</span>'}</details>`);
   try {
     const a = Auth.get(); const r = await fetch(`/api/gov/documents/${id}/file`, { headers: { Authorization: "Bearer " + a.token } });
-    if (r.ok) { const url = URL.createObjectURL(await r.blob()); $("#pdf", dr).src = url; $("#opdf", dr).onclick = () => window.open(url); }
+    if (r.ok) { const url = URL.createObjectURL(await r.blob()); if (isPdf) { $("#pdf", dr).src = url; $("#opdf", dr).onclick = () => window.open(url); } else $("#opdf", dr).onclick = () => Object.assign(document.createElement("a"), { href: url, download: d.filename }).click(); }
   } catch { }
   const mk = $("#mkwork", dr); if (mk) mk.onclick = async () => {
     if (!(await confirmBox("Start a work profile", "Create a provisional work from the values in this PDF? It stays marked as provisional until an officer confirms it.", "Create"))) return;
@@ -414,6 +415,9 @@ ME.views.imports = async el => {
 /* ---------- KPPP tenders and their BOQs ---------- */
 const BOQ_CMP = { consistent: ["b-ok", "BOQ matches estimate"], differs: ["b-bad", "BOQ differs from estimate"], cannot_compare: ["b-inferred", "Cannot compare"] };
 const KF = { q: "", only: "", hide_sample: "", page: 1 };
+// a number starting "SAMPLE/" already says it is made up; any other made-up tender keeps the tag so it cannot pass as a real one
+const tenderTag = t => /^SAMPLE\//i.test(t.tender_id || "") ? "" : sample(t.sample);
+
 ME.views.kppp = async el => {
   const [st, list] = await Promise.all([api("/api/gov/kppp/status"), api("/api/gov/kppp/tenders?" + new URLSearchParams(KF))]);
   el.innerHTML = `<h1>KPPP tenders &amp; BOQ</h1>
@@ -431,7 +435,7 @@ ME.views.kppp = async el => {
     <div><label for="ko">Show</label><select id="ko"><option value="">All</option><option value="with_boq"${KF.only === "with_boq" ? " selected" : ""}>With BOQ</option><option value="without_boq"${KF.only === "without_boq" ? " selected" : ""}>Without BOQ</option></select></div>
     <div><label for="ks">Records</label><select id="ks"><option value="">All, including SAMPLE</option><option value="true"${KF.hide_sample ? " selected" : ""}>Real records only</option></select></div></div>
    <p class="small muted">${list.total} tenders</p>
-   ${table([{ h: "Tender number", f: t => `<a href="#" data-kt="${t.id}">${esc(t.tender_id || "#" + t.id)}</a>${sample(t.sample)}` }, { h: "Title", cls: "desc", f: t => esc(t.title || "") },
+   ${table([{ h: "Tender number", f: t => `<a href="#" data-kt="${t.id}">${esc(t.tender_id || "#" + t.id)}</a>${tenderTag(t)}` }, { h: "Title", cls: "desc", f: t => esc(t.title || "") },
      { h: "Department", cls: "desc", f: t => esc(t.department || "") }, { h: "Published", f: t => dt(t.published_date) }, { h: "Closes", f: t => dt(t.closing_date) },
      { h: "Estimated", cls: "right", f: t => inr(t.estimated_value) }, { h: "Status", f: t => esc(t.status || "") }, { h: "Source", cls: "desc", f: t => `<span class="small">${esc(t.source || "")}</span>` },
      { h: "BOQ", f: t => t.boq_documents ? `<span class="badge b-ok">${t.boq_documents}</span>` : '<span class="muted">–</span>' }], list.items, { empty: "No KPPP tenders yet. Import a tender list exported from KPPP." })}
@@ -439,7 +443,8 @@ ME.views.kppp = async el => {
   const reload = () => ME.views.kppp(el);
   const done = (j, what) => { $("#kres").innerHTML = `<div class="notice ok"><b>${what}: ${j.ok} of ${j.total} tenders loaded.</b> Already known: ${j.duplicate_rows}. Failed: ${j.failed}. New links to works: ${j.tender_links}.${j.note ? "<br>" + esc(j.note) : ""}</div>${j.errors.length ? `<pre class="json">${esc(JSON.stringify(j.errors, null, 1))}</pre>` : ""}`; };
   $("#kgo").onclick = async () => { const f = $("#kf").files[0]; if (!f) return toast("Choose the exported file first", true);
-    try { const j = await api("/api/gov/kppp/import", { method: "POST", form: { file: f, source_url: $("#ku").value } }); await reload(); done(j, "Imported"); } catch (e) { toast(e.message, true); } };
+    const btn = $("#kgo"); btn.disabled = true; btn.textContent = "Importing, please wait…";   // a second click while the first runs locks the database
+    try { const j = await api("/api/gov/kppp/import", { method: "POST", form: { file: f, source_url: $("#ku").value } }); await reload(); done(j, "Imported"); } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = "Import list"; } };
   $("#kjgo").onclick = async () => { const f = $("#kj").files[0]; if (!f) return toast("Choose a JSON or CSV file first", true);
     try { const j = await api("/api/gov/kppp/feed/upload", { method: "POST", form: { file: f } }); await reload(); done(j, "Feed records"); } catch (e) { toast(e.message, true); } };
   if ($("#ksync")) $("#ksync").onclick = async () => { $("#ksync").disabled = true;
@@ -459,7 +464,7 @@ async function openKpppTender(id, after) {
      <p class="small">BOQ total (${esc(c.boq_total_basis)}): <b>${inr(c.boq_total)}</b> · estimated value: <b>${inr(c.estimated_value)}</b>${c.difference != null ? ` · difference ${inr(c.difference)} (${c.difference_pct > 0 ? "+" : ""}${c.difference_pct}%)` : ""}${c.awarded_value ? ` · awarded ${inr(c.awarded_value)}${c.award_vs_boq_pct != null ? ` (${c.award_vs_boq_pct > 0 ? "+" : ""}${c.award_vs_boq_pct}% vs BOQ)` : ""}` : ""}</p>
      <p class="small muted">${esc(c.note || "")} ${s.items} items${s.mismatches ? `, <span class="badge b-bad">${s.mismatches} do not add up</span>` : ""}${s.incomplete ? `, ${s.incomplete} cannot be checked` : ""}.</p>
      <button class="btn ghost sm" data-kd="${c.document_id}">Open BOQ items</button></div>`; };
-  const dr = drawer(`<h2 style="padding-right:70px">${esc(t.tender_id || "Tender #" + t.id)}${sample(t.sample)}</h2><p>${esc(t.title || "")}</p>
+  const dr = drawer(`<h2 style="padding-right:70px">${esc(t.tender_id || "Tender #" + t.id)}${tenderTag(t)}</h2><p>${esc(t.title || "")}</p>
    <p class="small">${esc(t.department || "")}${t.status ? ` · ${esc(t.status)}` : ""} · published ${dt(t.published_date)} · closes ${dt(t.closing_date)}<br>
     Estimated ${inr(t.estimated_value)}${t.awarded_value ? ` · awarded ${inr(t.awarded_value)}` : ""}${t.contractor ? ` to ${esc(t.contractor)}` : ""}${t.url ? ` · <a href="${esc(t.url)}" target="_blank" rel="noopener">KPPP page</a>` : ""}</p>
    <p class="small">${t.works.length ? "Linked works: " + t.works.map(w => `#${w.roadwork_id} (${esc(w.link_status)})`).join(", ") : '<span class="muted">Not linked to a work yet.</span>'}</p>

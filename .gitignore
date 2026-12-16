@@ -18,3 +18,4 @@ data/raw/
 .DS_Store
 backend/logs/
 *.db-*
+backend/data/uploads/

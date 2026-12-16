@@ -1,5 +1,5 @@
 const AV = {};
-const VIEWS = [["overview", "Overview"], ["clusters", "Issue clusters"], ["reports", "All reports"], ["alerts", "Alerts"], ["unmatched", "No government record"], ["settings", "Alert settings"]];
+const VIEWS = [["overview", "Overview"], ["clusters", "Issue clusters"], ["reports", "All reports"], ["alerts", "Alerts"], ["unmatched", "No matching work"], ["settings", "Alert settings"]];
 let CAN_WRITE = false;
 const SEV_ORDER = { high: 0, medium: 1, low: 2 };
 
@@ -38,7 +38,7 @@ const gm = s => ({ matched: '<span class="badge b-official">Record linked</span>
 AV.overview = async el => {
   const [o, cl, dc] = await Promise.all([api("/api/authority/overview"), api("/api/authority/clusters"), api("/api/public/dashcam").catch(() => ({ detections: [] }))]);
   const t = o.totals, cams = dc.detections;
-  if (t.sample_reports) { const b = $("#banner"); b.hidden = false; b.innerHTML = `${t.sample_reports} reports are <b>synthetic samples</b> (labelled SAMPLE). They are not real complaints.`; }
+  
   el.innerHTML = `<div class="row between"><h1>Overview</h1><span class="muted small">Updated ${dtt(new Date().toISOString())}</span></div>
    <div class="grid kpi-row"><a class="stat" href="#reports" data-go="reports"><b>${t.reports}</b><span>Citizen reports (${t.last_period} in the last 60 days)</span></a>
    <a class="stat" href="#clusters" data-go="clusters"><b>${t.clusters}</b><span>Issue clusters, ${t.high_severity_clusters} high severity</span></a>
@@ -199,10 +199,23 @@ AV.alerts = async el => {
 /* ---------- unmatched ---------- */
 AV.unmatched = async el => {
   const u = await api("/api/authority/unmatched");
-  el.innerHTML = `<h1>Issues with no government record</h1><div class="notice info">${esc(u.note)}</div>
-   <h2 style="margin-top:16px">Clusters (${u.clusters.length})</h2>${table([{ h: "#", f: x => x.id }, { h: "Issue", cls: "desc", f: x => `<b>${esc(x.category_label)}</b><br><span class="small">${esc(x.road || "unmapped road")}${x.ward ? ", " + esc(x.ward) : ""}</span>` }, { h: "Reports", cls: "right", f: x => x.count }, { h: "Severity", f: x => sevBadge(x.severity) }, { h: "Last", f: x => dt(x.last) }], u.clusters, { click: true, empty: "Every cluster has at least a suggested record." })}
-   <h2 style="margin-top:16px">Single reports (${u.reports.length})</h2>${table([{ h: "Ref", f: x => esc(x.ref) + sample(x.sample) }, { h: "Problem", f: x => esc(CAT[x.category] || x.category) }, { h: "Road", f: x => esc(x.road || "not near a mapped road") }, { h: "Ward", f: x => esc(x.ward || "–") }, { h: "Received", f: x => dt(x.created_at) }], u.reports)}`;
-  onRows(el, u.clusters, x => openCluster(x.id));
+  const WHY = {
+    no_record: "No tender or work order found for this road",
+    unnamed_road: "This road has no name in the map, so records cannot be matched to it",
+    no_road: "The spot is not next to any mapped road",
+  };
+  const RANK = { high: 0, medium: 1, low: 2 };
+  const spots = [...u.clusters].sort((a, b) => (RANK[a.severity] ?? 3) - (RANK[b.severity] ?? 3) || b.count - a.count);
+  const where = x => `<b>${esc(x.road_name || (x.near ? "Near " + x.near : "Location without a road name"))}</b><br><span class="small muted">${esc(x.ward || "Ward not known")}</span><br>
+    <a class="small" href="https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=18/${x.lat}/${x.lon}" target="_blank" rel="noopener" onclick="event.stopPropagation()">See on map</a>`;
+  const why = x => `<span class="small">${WHY[x.reason] || WHY.no_record}</span>`;
+  el.innerHTML = `<h1>Complaints with no matching government work</h1>
+   <p>People have reported these problems, but the app found no tender or work order for them. Check each one: either work is needed, or its record has not been loaded or matched yet.</p>
+   <h2 style="margin-top:16px">Repeated problems (${spots.length})</h2><p class="muted small">Several similar complaints from one spot, most urgent first. Select a row to see the complaints.</p>
+   ${table([{ h: "Problem", cls: "desc", f: x => `<b>${esc(x.category_label)}</b><br><span class="small muted">${x.count} complaints, latest ${dt(x.last)}</span>` }, { h: "Where", cls: "desc", f: where }, { h: "Why nothing matched", cls: "desc", f: why }, { h: "Urgency", f: x => sevBadge(x.severity) }], spots, { click: true, empty: "Every repeated problem has at least a suggested record." })}
+   <h2 style="margin-top:16px">One-off complaints (${u.reports.length})</h2><p class="muted small">Reported once so far. Their status can be changed under All reports.</p>
+   ${table([{ h: "Problem", cls: "desc", f: x => `<b>${esc(CAT[x.category] || x.category)}</b>${sample(x.sample)}<br><span class="small muted">${esc(x.ref)}, ${dt(x.created_at)}</span>` }, { h: "Where", cls: "desc", f: where }, { h: "Why nothing matched", cls: "desc", f: why }], u.reports)}`;
+  onRows(el, spots, x => openCluster(x.id));
 };
 
 /* ---------- settings ---------- */

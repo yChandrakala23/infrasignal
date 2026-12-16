@@ -23,6 +23,22 @@ def _road_name(db, rid):
     return (r.name or "Unnamed road") if r else None
 
 
+def _nearest_named(db, lat, lon, box=0.004):
+    """A named road close by (about 400 m), so that a spot on a road without a name can still be recognised."""
+    R = m.Road
+    rows = db.query(R.name, R.centroid_lat, R.centroid_lon).filter(
+        R.centroid_lat.between(lat - box, lat + box), R.centroid_lon.between(lon - box, lon + box), R.name.isnot(None), R.name != "").all()
+    return min(rows, key=lambda r: (r[1] - lat) ** 2 + (r[2] - lon) ** 2)[0] if rows else None
+
+
+def _where(db, road_id, lat, lon):
+    """Where an unmatched problem is, and why no record could be linked to it."""
+    r = db.get(m.Road, road_id) if road_id else None
+    name = r.name if r else None
+    reason = "no_road" if not r else "unnamed_road" if not name else "no_record"
+    return {"lat": lat, "lon": lon, "road_name": name, "near": None if name else _nearest_named(db, lat, lon), "reason": reason}
+
+
 @router.get("/overview")
 def overview(days: int = Query(60, ge=7, le=365), u=Depends(staff), db: Session = Depends(get_db)):
     R = m.Report
@@ -243,8 +259,8 @@ def unmatched(u=Depends(staff), db: Session = Depends(get_db)):
     """Issues for which no government record could be linked. Kept visible on purpose."""
     cl = db.query(m.Cluster).filter(m.Cluster.status.notin_(["rejected", "dissolved"]), m.Cluster.gov_match_status == "unmatched").order_by(m.Cluster.report_count.desc()).all()
     singles = db.query(m.Report).filter(m.Report.cluster_id.is_(None), m.Report.is_duplicate.is_(False), m.Report.gov_match_status == "unmatched").order_by(m.Report.created_at.desc()).limit(200).all()
-    return {"clusters": [_cluster_row(db, c) for c in cl],
-            "reports": [{"id": r.id, "ref": r.public_ref, "category": r.category, "road": _road_name(db, r.road_id), "ward": r.ward_label, "created_at": r.created_at, "sample": r.is_demo} for r in singles],
+    return {"clusters": [{**_cluster_row(db, c), **_where(db, c.road_id, c.lat, c.lon)} for c in cl],
+            "reports": [{"id": r.id, "ref": r.public_ref, "category": r.category, "road": _road_name(db, r.road_id), "ward": r.ward_label, "created_at": r.created_at, "sample": r.is_demo, **_where(db, r.road_id, r.lat, r.lon)} for r in singles],
             "note": "No linked tender or work order was found in the records loaded. That does not show that no work exists."}
 
 

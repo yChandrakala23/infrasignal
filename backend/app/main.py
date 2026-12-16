@@ -20,6 +20,15 @@ for r in (auth.router, public.router, routes.router, route_planner.router, gov.r
     app.include_router(r)
 
 
+@app.middleware("http")
+async def revalidate_pages(request, call_next):
+    """Pages and scripts must be re-checked on every load (cheap: unchanged files answer 304), or browsers keep running old code."""
+    response = await call_next(request)
+    if response.headers.get("content-type", "").startswith(("text/html", "text/css", "text/javascript", "application/javascript")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 def seed_accounts(db):
     """Accounts are created only when both email and password are set in the environment. No default credentials exist."""
     for prefix, role in (("ADMIN", "admin"), ("OFFICER", "officer"), ("AUTHORITY", "authority")):
@@ -94,7 +103,7 @@ def dashcam_page():
 
 @app.get("/route")
 def route_page():
-    return _page("route.html")
+    return RedirectResponse("/citizen#plan")  # the planner is a tab of the public portal; old links keep working
 
 
 @app.get("/gov")

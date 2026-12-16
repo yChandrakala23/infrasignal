@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/app.css?v=2">
 <style>:root{--accent:var(--citizen)}
 .hero{display:grid;grid-template-columns:340px 1fr;gap:0;min-height:calc(100vh - 52px - 34px)}
 .panel{background:var(--card);border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:calc(100vh - 52px - 34px)}
@@ -35,10 +35,10 @@ section[hidden]{display:none}
 .route-tooltip::before{display:none}
 /* landmark dropdown */
 #lm-drop button:hover{background:var(--paper)!important}
-#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}</style><link rel="stylesheet" href="/static/css/citizen.css"></head>
+#lm-drop button:focus-visible{outline:2px solid var(--marking);outline-offset:-2px}</style><link rel="stylesheet" href="/static/css/citizen.css?v=2"></head>
 <body>
 <header class="topbar"><a class="brand" href="/citizen"><i></i>InfraSignal</a><span class="area">Public portal</span>
-<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="explore" aria-selected="false">Explore</button><button role="tab" data-t="plan" aria-selected="false">Directions</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="dashcam" aria-selected="false">Dashcam</button><button role="tab" data-t="about" aria-selected="false">About the data</button><a href="/route">Smart route planner</a></nav>
+<nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="map" aria-selected="true">Road map</button><button role="tab" data-t="explore" aria-selected="false">Explore</button><button role="tab" data-t="plan" aria-selected="false">Smart route planner</button><button role="tab" data-t="report" aria-selected="false">Report a problem</button><button role="tab" data-t="track" aria-selected="false">Track a report</button><button role="tab" data-t="dashcam" aria-selected="false">Dashcam</button><button role="tab" data-t="about" aria-selected="false">About the data</button></nav>
 <span class="spacer"></span><a class="link" href="/gov">Officer sign-in</a></header>
 <div class="banner" id="banner" hidden></div>
 
@@ -90,7 +90,7 @@ section[hidden]{display:none}
  <div class="hero">
   <div class="panel">
    <div class="dir">
-    <h1>Directions</h1>
+    <h1>Smart route planner</h1>
     <div class="fields">
      <span class="dot-a" aria-hidden="true"></span>
      <div class="combo"><input id="qa" type="text" role="combobox" aria-label="Starting point" aria-expanded="false" aria-controls="ra" aria-autocomplete="list" placeholder="Choose starting point" autocomplete="off"><ul class="sugg" id="ra" role="listbox" hidden></ul></div>
@@ -204,8 +204,8 @@ section[hidden]{display:none}
  <li class="small">Credits: road shapes © OpenStreetMap contributors (ODbL) and BBMP/KGIS road centrelines; historical grievances from BBMP Sahaaya, source Bengaluru Smart City Limited, published by the bbmp-citizen-grievances project (ODbL 1.0); Fix My Street and BBMP work orders via OpenCity. Phone numbers and e-mails are removed from any historical text.</li></ul></div></section>
 
 <script src="/static/vendor/leaflet/leaflet.js"></script>
-<script src="/static/js/common.js"></script>
-<script src="/static/js/routes.js"></script>
-<script src="/static/js/citizen.js"></script>
-<script src="/static/js/explore.js"></script>
+<script src="/static/js/common.js?v=2"></script>
+<script src="/static/js/routes.js?v=2"></script>
+<script src="/static/js/citizen.js?v=2"></script>
+<script src="/static/js/explore.js?v=2"></script>
 </body></html>

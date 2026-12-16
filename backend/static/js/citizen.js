@@ -36,7 +36,7 @@ async function initPub() {
 }
 async function stats() {
   const s = await api("/api/public/stats");
-  if (s.sample_reports) { const b = $("#banner"); b.hidden = false; b.innerHTML = `Demonstration mode: ${s.sample_reports} of the ${s.reports} reports are <b>synthetic samples</b>, and government records are sample records. They are labelled and are not real.`; }
+  
   const [ext, wardSummary] = await Promise.all([
     api("/api/public/external-issues/summary"),
     api("/api/public/external-issues/wards"),

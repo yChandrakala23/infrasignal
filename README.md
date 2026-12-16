@@ -30,7 +30,7 @@ The look and feel, algorithms and APIs are those of the existing project (asphal
 | [`docs/final_integration/DATASET_SOURCES_AND_ATTRIBUTION.md`](docs/final_integration/DATASET_SOURCES_AND_ATTRIBUTION.md) | Real vs synthetic data, sources, licences |
 | [`docs/dashcam.md`](docs/dashcam.md), [`docs/ROUTE_PLANNERS.md`](docs/ROUTE_PLANNERS.md), [`docs/KPPP_PENDING.md`](docs/KPPP_PENDING.md) | Dashcam model and upload rules; the two route planners compared; what to do when the KPPP packages arrive |
 
-Included: Smart Route Planner (`/route`) beside the original "Plan a route" tab; **Explore** tab and **Dashcam** upload tab on the public portal; AI complaint classification hint in the report form; KPPP tender and BOQ module;
+Included: Smart route planner tab on the public portal; **Explore** tab and **Dashcam** upload tab on the public portal; AI complaint classification hint in the report form; KPPP tender and BOQ module;
 dashcam damage review (officer tab "Dashcam damage") with the real YOLOv8n RDD2022 model in `models/`; 1,923 real complaint descriptions; the 225-ward map; 101,092 KGIS road centrelines; ward and constituency summaries.
 
 ### Bring an existing database to the final state (for example your 658 MB `infrasignal.db`)
@@ -255,7 +255,7 @@ More: `docs/BBMP_COLLECTION.md`, `docs/LIVE_CRAWLING.md`, `docs/DATA_SOURCES.md`
 * **Complaint classifier.** The report form suggests a category from the citizen's own words (pothole, road blockage, waterlogging,
   construction/roadwork, damaged road, or other). It declines when unsure, staff can correct it, and its accuracy is shown on the
   government *Evaluation* page. The test complaints were written by the developers, so the accuracy figure is a sanity check, not a field result.
-* **Smart Route Planner** at `/route`: fastest route, reported issues along it with type and severity, an alternative that avoids them, both travel
+* **Route planner API** at `/api/public/route` (`/route` opens the portal's planner tab): fastest route, reported issues along it with type and severity, an alternative that avoids them, both travel
   times and the time saved or added. Uses an OSRM server (set `OSRM_URL`) and falls back to an offline graph of the roads stored in the database.
   There is no live traffic, and the delay per issue is an assumption.
 
